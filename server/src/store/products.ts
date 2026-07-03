@@ -1,0 +1,122 @@
+// Product repository with a DATABASE-or-FILE fallback.
+//
+// Public catalog resolution order (see spec):
+//   1. If DATABASE_URL is set AND the DB is reachable AND the Product table has
+//      at least one active row  -> serve from PostgreSQL.
+//   2. Otherwise (no URL, unreachable, empty table, or any Prisma error)
+//      -> serve the bundled file catalog from ../data/products.ts.
+//
+// The file catalog (products) is intentionally kept as the durable fallback and
+// as the source used by the order pricing logic. Never remove it.
+
+import { withDb } from "../lib/db.js"
+import { products as fileProducts, type Product, type ProductVariantGroup } from "../data/products.js"
+
+/** Shape of a row in the Prisma `products` table (only the fields we read). */
+interface ProductRow {
+  id: string
+  slug: string
+  titleUa: string
+  titleRu: string
+  titleEn: string
+  descriptionUa: string
+  descriptionRu: string
+  descriptionEn: string
+  category: string
+  subcategory: string | null
+  price: number | null
+  priceMode: "REQUEST" | "FIXED"
+  mainImage: string | null
+  images: unknown
+  variantOptions: unknown
+  specs: unknown
+  isActive: boolean
+  sortOrder: number
+}
+
+// Localized category label lookup, derived from the bundled catalog. Lets us
+// reconstruct categoryUa/categoryRu (absent from the DB schema) for DB-served
+// products without bloating the schema. Brand-new categories fall back to the
+// raw slug.
+const categoryLabels = new Map<string, { ua: string; ru: string }>()
+for (const p of fileProducts) {
+  if (!categoryLabels.has(p.category)) {
+    categoryLabels.set(p.category, { ua: p.categoryUa, ru: p.categoryRu })
+  }
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []
+}
+
+function asRecord(value: unknown): Record<string, string> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (typeof v === "string") out[k] = v
+    }
+    return out
+  }
+  return {}
+}
+
+/** Maps a DB product row to the API `Product` contract (identical to file shape). */
+function dbRowToProduct(row: ProductRow): Product {
+  const labels = categoryLabels.get(row.category)
+  const images = asStringArray(row.images)
+  const specsRaw = (row.specs ?? {}) as Record<string, unknown>
+  const variants = Array.isArray(row.variantOptions)
+    ? (row.variantOptions as ProductVariantGroup[])
+    : undefined
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.titleEn,
+    nameUa: row.titleUa,
+    nameRu: row.titleRu,
+    // price on request is represented as 0 so the frontend shows "Ціна за запитом".
+    price: row.priceMode === "FIXED" && typeof row.price === "number" ? row.price : 0,
+    category: row.category,
+    categoryUa: labels?.ua ?? row.category,
+    categoryRu: labels?.ru ?? row.category,
+    description: row.descriptionEn,
+    descriptionUa: row.descriptionUa,
+    descriptionRu: row.descriptionRu,
+    specifications: asRecord(specsRaw.en),
+    specificationsUa: asRecord(specsRaw.ua),
+    specificationsRu: asRecord(specsRaw.ru),
+    images: images.length > 0 ? images : row.mainImage ? [row.mainImage] : [],
+    inStock: row.isActive,
+    ...(variants && variants.length > 0 ? { variants } : {}),
+  }
+}
+
+/**
+ * Returns the public catalog. Prefers active DB products; falls back to the
+ * bundled file catalog whenever the DB is unavailable or empty.
+ */
+export async function getCatalog(): Promise<Product[]> {
+  const rows = await withDb<ProductRow[] | null>(
+    async (db) =>
+      (await db.product.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      })) as unknown as ProductRow[],
+    null,
+    "products.findMany",
+  )
+  if (rows && rows.length > 0) return rows.map(dbRowToProduct)
+  return fileProducts
+}
+
+/** Finds a single product by id, DB first then file fallback. */
+export async function getProductById(id: string): Promise<Product | undefined> {
+  const row = await withDb<ProductRow | null>(
+    async (db) => (await db.product.findUnique({ where: { id } })) as unknown as ProductRow | null,
+    null,
+    "products.findUnique",
+  )
+  if (row) return dbRowToProduct(row)
+  return fileProducts.find((p) => p.id === id)
+}

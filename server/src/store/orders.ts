@@ -9,6 +9,9 @@ import fsSync from "node:fs"
 import path from "node:path"
 import type { OrderInput } from "../lib/validation.js"
 import { priceOrder, type PricedItem } from "../lib/pricing.js"
+import { Prisma } from "@prisma/client"
+import { tryDb } from "../lib/db.js"
+import { products as fileProducts } from "../data/products.js"
 
 export interface StoredOrder {
   orderNumber: string
@@ -108,11 +111,79 @@ export function buildOrder(
 /**
  * Persists the order to the durable JSONL backup before anything else.
  * Must succeed before the API confirms the order to the customer.
+ *
+ * DUAL-WRITE: after the mandatory JSONL append, we ALSO attempt to mirror the
+ * order into PostgreSQL. That mirror is best-effort — it never throws and never
+ * blocks order confirmation, so a database outage can't lose an order or return
+ * an error to the customer. When there is no DB configured it is a no-op.
  */
 export async function saveOrderBackup(order: StoredOrder): Promise<void> {
+  // 1. Mandatory, durable file backup (source of truth in transition mode).
   await fs.mkdir(DATA_DIR, { recursive: true })
   await fs.appendFile(BACKUP_FILE, JSON.stringify(order) + "\n", "utf8")
   orders.push(order)
+
+  // 2. Best-effort PostgreSQL mirror (never throws).
+  await mirrorOrderToDb(order)
+}
+
+/** Builds a human-readable delivery address string from the order's delivery. */
+function formatDeliveryAddress(delivery: StoredOrder["delivery"]): string | null {
+  const parts: string[] = []
+  if (delivery.branchNumber) parts.push(`Відділення №${delivery.branchNumber}`)
+  if (delivery.street) parts.push(delivery.street)
+  if (delivery.building) parts.push(`буд. ${delivery.building}`)
+  if (delivery.apartment) parts.push(`кв. ${delivery.apartment}`)
+  return parts.length > 0 ? parts.join(", ") : null
+}
+
+/**
+ * Mirrors a StoredOrder into the DB (Order + nested OrderItem). Best-effort:
+ * resolves regardless of outcome. userId is intentionally left null because the
+ * transition-mode account system is file-based and those ids do not exist in
+ * the DB users table (avoids a foreign-key violation).
+ */
+async function mirrorOrderToDb(order: StoredOrder): Promise<void> {
+  const hasTotal = order.totals.total > 0
+
+  const result = await tryDb(async (db) => {
+    return db.order.create({
+      data: {
+        orderNumber: order.orderNumber,
+        userId: null,
+        customerName: order.customer.name,
+        customerPhone: order.customer.phone,
+        customerEmail: order.customer.email ?? order.userEmail ?? null,
+        deliveryMethod: order.delivery.service ?? null,
+        deliveryCity: order.delivery.city ?? null,
+        deliveryAddress: formatDeliveryAddress(order.delivery),
+        comment: order.comment ?? null,
+        status: "NEW",
+        totalMode: hasTotal ? "FIXED" : "REQUEST",
+        totalAmount: hasTotal ? order.totals.total : null,
+        items: {
+          create: order.items.map((item) => {
+            const fileProduct = fileProducts.find((p) => p.id === item.productId)
+            const itemHasPrice = item.price > 0
+            return {
+              productId: item.productId,
+              productSlug: fileProduct?.slug ?? item.productId,
+              productTitle: item.name,
+              quantity: item.quantity,
+              selectedVariants: (item.variants ?? []) as unknown as Prisma.InputJsonValue,
+              priceMode: itemHasPrice ? "FIXED" : "REQUEST",
+              price: itemHasPrice ? item.price : null,
+              image: fileProduct?.images?.[0] ?? null,
+            }
+          }),
+        },
+      },
+    })
+  }, "orders.mirror")
+
+  if (result.ok) {
+    console.log(`[orders] Mirrored order ${order.orderNumber} to PostgreSQL.`)
+  }
 }
 
 /**

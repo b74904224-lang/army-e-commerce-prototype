@@ -22,6 +22,8 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional().default(""),
   ORDER_NOTIFICATION_FROM: z.string().default("ARMYTAK <orders@armytak.com>"),
   ORDER_NOTIFICATION_TO: z.string().default("orders@armytak.com"),
+  // Optional PostgreSQL connection. When empty, the API runs in file-only mode.
+  DATABASE_URL: z.string().optional().default(""),
 })
 
 const parsed = envSchema.safeParse(process.env)
@@ -51,4 +53,5 @@ export const env = {
     .map((o) => o.trim())
     .filter(Boolean),
   smtpEnabled: data.SMTP_HOST.length > 0,
+  dbConfigured: data.DATABASE_URL.length > 0,
 }
