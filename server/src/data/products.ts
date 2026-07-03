@@ -145,21 +145,47 @@ const ROLL_IMAGES_L1_STANDARD = ["/images/products-real/army-l1-standard/preview
 const ROLL_IMAGES_L1_TACTICAL = ["/images/products-real/army-l1-tactical/preview-00042.webp", ...ROLL_IMAGES_L1]
 const ROLL_IMAGES_L1_COVER = ["/images/products-real/army-l1-cover/preview-00084.webp", ...ROLL_IMAGES_L1]
 const ROLL_IMAGES_L0_TOURIST = ["/images/products-real/army-l0-tourist/preview-00131.webp", ...ROLL_IMAGES_L0]
-// Folding mat in cover — use the product's own real gallery photos. The first
-// real gallery photo (gallery-1.webp) is the main/preview image; the remaining
-// gallery photos follow. No category placeholder or processed / nature-background
-// (army-l0-outdoor) image is used here.
+// Folding mat in cover — real client archive photos (КАРМЕАТ РОЗКЛАДНОЙ.zip),
+// mirror of lib/catalog.ts. main-real.webp (the "Титульне фото" studio shot of the
+// folded mat) is the primary/preview image; the remaining real archive photos
+// follow in the gallery. No category placeholder or AI/generated image; the
+// site-under-construction screenshot from the archive is intentionally excluded.
 const FOLDING_IMAGES = [
+  "/images/products-real/folding-mat-cover/main-real.webp",
   "/images/products-real/folding-mat-cover/gallery-1.webp",
   "/images/products-real/folding-mat-cover/gallery-2.webp",
   "/images/products-real/folding-mat-cover/gallery-3.webp",
+  "/images/products-real/folding-mat-cover/gallery-4.webp",
+  "/images/products-real/folding-mat-cover/gallery-5.webp",
+  "/images/products-real/folding-mat-cover/gallery-6.webp",
 ]
-const SEAT_IMAGES = ["/images/categories/sidinnia-polovi.jpg", "/images/products/army-l0-outdoor.jpg"]
 // Real studio photos for the four field-seat products (mirror of lib/catalog.ts).
 // preview-* is the primary/card image; gallery-* follow. Cover-specific filtering
 // (Піксель/Мультикам) is handled on the frontend via lib/catalog.ts variantImages.
 const FS_SEAT = (folder: string, files: string[]): string[] =>
   files.map((f) => `/images/products-real/${folder}/${f}`)
+// Real studio photos (mirror of lib/catalog.ts). Each product uses its own folder
+// so the mattress, 2x-folding seat and MOLLE seat all show distinct real photos —
+// no category placeholder or AI/generated (army-l0-outdoor / hero) images.
+const FIELD_FOLDING_MATTRESS_IMAGES = FS_SEAT("field-folding-mattress", [
+  "main.webp",
+  "gallery-1.webp",
+  "gallery-2.webp",
+  "gallery-3.webp",
+  "gallery-4.webp",
+])
+const FIELD_SEAT_2X_IMAGES = FS_SEAT("field-seat-2x-folding", [
+  "gallery-2.webp",
+  "main.webp",
+  "gallery-1.webp",
+  "gallery-3.webp",
+  "gallery-4.webp",
+])
+const FIELD_SEAT_MOLLE_IMAGES = FS_SEAT("field-seat-molle", [
+  "gallery-2.webp",
+  "gallery-1.webp",
+  "main.webp",
+])
 const SEAT_STANDARD_IMAGES = FS_SEAT("field-seat-standard", [
   "preview-00062.webp",
   "gallery-00058.webp",
@@ -378,7 +404,7 @@ export const products: Product[] = [
       "Цвета чехла": "Пиксель, Мультикам, тёмно-зелёный",
       "Лента": "Полипропиленовая, 20 мм",
       "Фастекс": "30 мм",
-      "Пряжки": "3-х и 2-х щелевые",
+      "Пряжки": "3-�� и 2-х щелевые",
       "Молния": "Влагостойкая, тип T7",
     },
     images: ROLL_IMAGES_L1_COVER,
@@ -393,7 +419,7 @@ export const products: Product[] = [
     slug: "gymnastic-l0",
     ...CATEGORY_ROLL,
     name: "Gymnastic Mat L0 Army (1800×550×12 mm, Two-color)",
-    nameUa: "Килимок гімнастичний L0 Army (1800×550×12 мм, двокольоровий)",
+    nameUa: "Килимок гімнасти��ний L0 Army (1800×550×12 мм, двокольоровий)",
     nameRu: "Гимнастический коврик L0 Army (1800×550×12 мм, двухцветный)",
     price: 0,
     description:
@@ -510,7 +536,7 @@ export const products: Product[] = [
       "Молнии": "Влагозащитные",
       "Водонепроницаемость": "Да",
     },
-    images: ["/images/categories/karematy-rozkladni.jpg", "/images/hero-outdoor.jpg"],
+    images: FIELD_FOLDING_MATTRESS_IMAGES,
     isNew: true,
     inStock: true,
   },
@@ -527,7 +553,7 @@ export const products: Product[] = [
     description:
       "Designed for professionals, this seat meets high quality standards and offers wide functionality. It consists of two sections which, when unfolded, form a comfortable small rectangular mat, isolating a much larger body area from cold and moisture. It is attached using straps and buttons to a tactical belt or any MOLLE-compatible belt; fastex buckles allow quick attachment and removal, and the height is adjustable. The set includes a universal strap with two loop tapes for quick fixation on any side. The cover is made of durable, wear-resistant fabric. Each section is 12 mm thick, so joined together the total thickness is 24 mm. The filling has enhanced density and thermal insulation and is completely non-absorbent.",
     descriptionUa:
-      "Виріб призначений для професіоналів, відповідає високим стандартам якості та забезпечує широкий функціонал використання. Сидіння складається з двох секцій, які при розгортанні утворюють зручний невеликий килимок прямокутної форми, що дозволяє ізолювати значно більшу площу тіла від холоду та вологи. Кріплення здійснюється за допомогою строп і кнопок на тактичний пояс або будь-який ремінь з системою MOLLE; фастекси дозволяють швидко пристібати та знімати сидіння, висота кріплення регулюється. У комплекті є універсальний ремінь з двома стрічками-петельками для швидкої фіксації на будь-якій стороні. Чохол виготовлений з міцної тканини, стійкої до зносу. Кожна секція має товщину 12 мм, тому при з'єднанні двох секцій загальна товщина становить 24 мм. Наповнювач має підвищені характеристики щільності та теплоізоляції, а також повністю не вбирає вологу.",
+      "Виріб призначений для професіоналів, відповідає високим стандартам якості та забезпечує широкий функціонал використання. Сидіння складається з двох секцій, які при розгортанні утворюють зручний невеликий килимок прямокутної форми, що дозволяє ізолювати значно більшу площу тіла від холоду та вологи. Кріплення здійснюється за допомогою строп і кнопок на тактичний пояс або будь-який ремінь з систе��ою MOLLE; фастекси дозволяють швидко пристібати та знімати сидіння, висота кріплення регулюється. У комплекті є універсальний ремінь з двома стрічками-петельками для швидкої фіксації на будь-якій стороні. Чохол виготовлений з міцної тканини, стійкої до зносу. Кожна секція м��є товщину 12 мм, тому при з'єднанні двох секцій загальна товщина становить 24 мм. Наповнювач має підвищені характеристики щільності та теплоізоляції, а також повністю не вбирає вологу.",
     descriptionRu:
       "Изделие предназна��ено для профессионалов, соответствует высоким стандартам качества и обеспечивает широкий функционал использования. Сиденье состоит из двух секций, которые при разворачивании образуют удобный небольшой коврик прямоугольной формы, что позволяет изолировать значительно большую площадь тела от холода и влаги. Крепление осуществляется с помощью строп и кнопок на тактический пояс или любой ремень с системой MOLLE; фастексы позволяют быстро пристёгивать и снимать сиденье, высота крепления регулируется. В комплекте имеется универсальный ремень с двумя петельками для быстрой фиксации на любой стороне. Чехол изготовлен из прочной ткани, устойчивой к износу. Каждая секция имеет толщину 12 мм, поэтому при соединении двух секций общая толщина составляет 24 мм. Наполнитель обладает повышенными характеристиками плотности и теплоизоляции, а также полностью не впитывает влагу.",
     specifications: {
@@ -557,7 +583,7 @@ export const products: Product[] = [
       "Рамка": "Полипропилен/полиамид, 25 мм",
       "Крепление": "Система MOLLE",
     },
-    images: SEAT_IMAGES,
+    images: FIELD_SEAT_2X_IMAGES,
     isNew: true,
     inStock: true,
     variants: [VARIANT_COVER_PIXEL_MULTICAM],
@@ -605,7 +631,7 @@ export const products: Product[] = [
       "Фастекс": "30 мм, тёмно-зелёный",
       "Крепление": "Система MOLLE",
     },
-    images: SEAT_IMAGES,
+    images: FIELD_SEAT_MOLLE_IMAGES,
     inStock: true,
     variants: [VARIANT_COVER_PIXEL_MULTICAM],
   },
@@ -713,7 +739,7 @@ export const products: Product[] = [
     description:
       "This product is an improved version of the standard field seat due to increased thickness, larger coverage area, higher density and a reinforced attachment system. The seat has protective lamination layers on both sides, which significantly enhances its performance. It is a great helper during long stays in field conditions on hiking trips or when performing professional tasks in the open air.",
     descriptionUa:
-      "Даний виріб є покращеною моделлю стандартного польового сидіння завдяки збільшеній товщині, більшій площі покриття, вищій щільності та посиленій системі кріплення. Сидіння має захисні шари ламінації з двох сторін, що значно підвищує його експлуатаційні властивості. Такий виріб стане у пригоді при тривалому перебуванні в польових умовах туристичного походу або при виконанні професійних завдань просто неба.",
+      "Даний виріб є покращеною моделлю стандартного польового сидіння завдяки збільшеній товщині, більшій площі покриття, вищій щільності та посиленій системі кріплення. Сидіння має захисні шари ламінації з двох сторін, що значно підвищує його експлуатаційні властивості. Такий виріб стане у пригоді при тривалому пе��ебуванні в польових умовах туристичного походу або при виконанні професійних завдань просто неба.",
     descriptionRu:
       "Данное изделие является улучшенной моделью стандартного полевого сиденья за счёт увеличенной толщ��ны, большей площади покрытия, повышенной плотности и усиленной системы крепления. Сиденье имеет защитные слои ламинации с двух сторон, что значительно повышает его эксплуатационные свойства. Т��кое изделие станет отличным помощником при длительном пребывании в полевых условиях туристического похода или при выполнении профессиональных задач под открытым небом.",
     specifications: {
