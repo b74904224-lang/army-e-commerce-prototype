@@ -1,0 +1,137 @@
+// Prisma schema for the ARMYTAK API (PostgreSQL).
+//
+// TRANSITION MODE: this schema is optional. The public storefront keeps working
+// entirely from the bundled file catalog (src/data/products.ts) and the
+// append-only order backup (data/orders.jsonl) when DATABASE_URL is not set or
+// the database is unreachable. See src/lib/db.ts for the runtime fallback.
+//
+// `prisma generate` and `tsc` do NOT require a live database or DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PriceMode {
+  REQUEST
+  FIXED
+}
+
+enum OrderStatus {
+  NEW
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+enum TotalMode {
+  REQUEST
+  FIXED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  phone        String?
+  role         Role     @default(USER)
+  orders       Order[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Product {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  titleUa        String
+  titleRu        String
+  titleEn        String
+  descriptionUa  String    @default("")
+  descriptionRu  String    @default("")
+  descriptionEn  String    @default("")
+  category       String
+  subcategory    String?
+  price          Float?
+  priceMode      PriceMode @default(REQUEST)
+  currency       String    @default("UAH")
+  mainImage      String?
+  // Flexible JSON blobs so the DB can reproduce the exact /api/products shape.
+  images         Json      @default("[]")
+  variantOptions Json      @default("[]")
+  variantImages  Json      @default("{}")
+  specs          Json      @default("{}")
+  isActive       Boolean   @default(true)
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([category])
+  @@map("products")
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique
+  userId          String?
+  user            User?       @relation(fields: [userId], references: [id])
+  customerName    String
+  customerPhone   String
+  customerEmail   String?
+  deliveryMethod  String?
+  deliveryCity    String?
+  deliveryAddress String?
+  comment         String?
+  status          OrderStatus @default(NEW)
+  totalMode       TotalMode   @default(REQUEST)
+  totalAmount     Float?
+  items           OrderItem[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id               String    @id @default(cuid())
+  orderId          String
+  order            Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId        String?
+  productSlug      String
+  productTitle     String
+  quantity         Int       @default(1)
+  selectedVariants Json      @default("[]")
+  priceMode        PriceMode @default(REQUEST)
+  price            Float?
+  image            String?
+  createdAt        DateTime  @default(now())
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model AdminLog {
+  id          String   @id @default(cuid())
+  adminUserId String?
+  action      String
+  entityType  String
+  entityId    String?
+  details     Json     @default("{}")
+  createdAt   DateTime @default(now())
+
+  @@index([entityType])
+  @@map("admin_logs")
+}
