@@ -1014,21 +1014,21 @@ export const categories: Category[] = [
     name: "Roll Mats Army",
     nameUa: "Каремати рулонні Army",
     nameRu: "Карематы рулонные Army",
-    image: "/images/categories/karematy-rulonni.jpg",
+    image: "/images/products-real/army-l1-standard/preview-00114.webp",
   },
   {
     id: "folding-mats",
     name: "Folding Mats & Mattresses Army",
     nameUa: "Каремати та матраци розкладні Army",
     nameRu: "Карематы и матрацы раскладные Army",
-    image: "/images/categories/karematy-rozkladni.jpg",
+    image: "/images/products-real/folding-mat-cover/main-real.webp",
   },
   {
     id: "field-seats",
     name: "Field Seats Army",
     nameUa: "Сидіння польові Army",
     nameRu: "Сиденья полевые Army",
-    image: "/images/categories/sidinnia-polovi.jpg",
+    image: "/images/products-real/field-seat-2x-folding/gallery-2.webp",
   },
 ]
 
