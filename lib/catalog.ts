@@ -140,7 +140,6 @@ const REAL_FOLDING_MAT_COVER = [
   "/images/products-real/folding-mat-cover/gallery-3.webp",
   "/images/products-real/folding-mat-cover/gallery-4.webp",
   "/images/products-real/folding-mat-cover/gallery-5.webp",
-  "/images/products-real/folding-mat-cover/gallery-6.webp",
 ]
 const REAL_FIELD_FOLDING_MATTRESS = REAL("field-folding-mattress", 4)
 // 2x folding seat: gallery-2.webp (the vertical Multicam shot with the straps /

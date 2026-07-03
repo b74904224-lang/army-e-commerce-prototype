@@ -157,7 +157,6 @@ const FOLDING_IMAGES = [
   "/images/products-real/folding-mat-cover/gallery-3.webp",
   "/images/products-real/folding-mat-cover/gallery-4.webp",
   "/images/products-real/folding-mat-cover/gallery-5.webp",
-  "/images/products-real/folding-mat-cover/gallery-6.webp",
 ]
 // Real studio photos for the four field-seat products (mirror of lib/catalog.ts).
 // preview-* is the primary/card image; gallery-* follow. Cover-specific filtering
