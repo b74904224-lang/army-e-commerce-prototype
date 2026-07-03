@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore, Product } from "@/lib/store-context"
+import { useProducts } from "@/lib/use-products"
 import { routes } from "@/lib/site-routes"
 import {
   getCategoryById,
@@ -70,7 +71,7 @@ interface ProductPageProps {
   product: Product
 }
 
-export function ProductPage({ product }: ProductPageProps) {
+export function ProductPage({ product: initialProduct }: ProductPageProps) {
   const {
     language,
     addToCart,
@@ -78,6 +79,15 @@ export function ProductPage({ product }: ProductPageProps) {
     isFavorite,
     openBuyNow
   } = useStore()
+  // Resolve the LIVE product from the same source the catalog uses
+  // (useProducts -> /api/products -> PostgreSQL). This keeps the product page in
+  // sync with admin edits — most importantly the price. The statically-generated
+  // `initialProduct` is the instant fallback for SSG/SEO and no-API mode.
+  // Fields the API omits (variantImages, originalPrice, isNew) are preserved
+  // from the base object so galleries, variants and badges never break.
+  const { products: liveProducts } = useProducts()
+  const live = liveProducts.find((p) => p.slug === initialProduct.slug)
+  const product: Product = live ? { ...initialProduct, ...live } : initialProduct
   const t = translations[language]
   const [selectedImage, setSelectedImage] = useState(0)
   const [activeTab, setActiveTab] = useState<"description" | "specifications">("description")
