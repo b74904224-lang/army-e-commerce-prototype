@@ -102,9 +102,6 @@ const CATEGORY_SEATS = {
   categoryRu: "Сиденья полевые Army",
 }
 
-// Fallback images (used only for products that don't yet have real photos uploaded).
-const SEAT_IMAGES = ["/images/categories/sidinnia-polovi.jpg", "/images/products/army-l0-outdoor.jpg"]
-
 /* ----------------------------- Real product photos ----------------------------- */
 // Real photos live under public/images/products-real/<folder>/ as main.webp +
 // gallery-N.webp. Each folder maps to a specific product model. `main.webp` is the
@@ -131,14 +128,18 @@ const REAL_ARMY_L1_COVER = REAL_WITH_PREVIEW("army-l1-cover", "preview-00084.web
 // Gallery keeps both the new archive photos (gallery-1..3) and the restored
 // original photos (gallery-4..8), so old and new photos are all shown.
 const REAL_GYM_MAT_L0 = REAL("gym-mat-l0", 8)
-// Folding mat in cover — the main.webp slot held an incorrect preview, so it is
-// excluded. The catalog card, product-page default, first thumbnail and
-// cart/checkout thumbnail all use the first real gallery photo (gallery-1.webp);
-// the remaining gallery photos follow. No processed / nature-background images.
+// Folding mat in cover — real client archive photos (КАРМЕАТ РОЗКЛАДНОЙ.zip).
+// main-real.webp (the "Титульне фото" studio shot of the folded mat) is the
+// primary/preview image: catalog card, product-page default, first thumbnail and
+// cart/checkout thumbnail. The remaining real archive photos follow in the gallery.
+// The site-under-construction screenshot from the archive is intentionally excluded.
 const REAL_FOLDING_MAT_COVER = [
+  "/images/products-real/folding-mat-cover/main-real.webp",
   "/images/products-real/folding-mat-cover/gallery-1.webp",
   "/images/products-real/folding-mat-cover/gallery-2.webp",
   "/images/products-real/folding-mat-cover/gallery-3.webp",
+  "/images/products-real/folding-mat-cover/gallery-4.webp",
+  "/images/products-real/folding-mat-cover/gallery-5.webp",
 ]
 const REAL_FIELD_FOLDING_MATTRESS = REAL("field-folding-mattress", 4)
 // 2x folding seat: gallery-2.webp (the vertical Multicam shot with the straps /
@@ -330,6 +331,121 @@ const VARIANT_GYM_COLOR: ProductVariantGroup = {
   ],
 }
 
+/* --------------------------- Sleeping bags (Спальні мішки Army) --------------------------- */
+// Real client photos live under public/images/products-real/sleeping-bags/<color>/
+// as main.webp + gallery-N.webp, split into dedicated colorway galleries so the
+// product gallery shows ONLY the photos matching the selected color.
+//  - green/ : olive-green mummy bag + olive compression sacks (studio, white bg)
+//  - gray/  : grey/charcoal mummy bag + grey compression sacks
+// NOTE: the archive contains no orange photos, so only Сірий/Зелений are offered
+// (never map a colorway to an unrelated photo). All 6 bags share these galleries;
+// they differ only by temperature rating, not by physical appearance.
+const SB_GREEN_IMAGES = REAL("sleeping-bags/green", 9) // main + gallery-1..9 (10 photos)
+const SB_GRAY_IMAGES = REAL("sleeping-bags/gray", 12) // main + gallery-1..12 (13 photos)
+
+// Size (LARGE / MEDIUM / SMALL). Size labels are the same in every language.
+const VARIANT_SB_SIZE: ProductVariantGroup = {
+  id: "size",
+  labelUa: "Розмір",
+  labelRu: "Размер",
+  labelEn: "Size",
+  options: [
+    { id: "large", labelUa: "LARGE", labelRu: "LARGE", labelEn: "LARGE" },
+    { id: "medium", labelUa: "MEDIUM", labelRu: "MEDIUM", labelEn: "MEDIUM" },
+    { id: "small", labelUa: "SMALL", labelRu: "SMALL", labelEn: "SMALL" },
+  ],
+}
+// Color (Сірий / Зелений). Option ids match the color gallery folders so the
+// selected color drives the product gallery via `variantImages`.
+const VARIANT_SB_COLOR: ProductVariantGroup = {
+  id: "color",
+  labelUa: "Колір",
+  labelRu: "Цвет",
+  labelEn: "Color",
+  options: [
+    { id: "gray", labelUa: "Сірий", labelRu: "Серый", labelEn: "Gray" },
+    { id: "green", labelUa: "Зелений", labelRu: "Зелёный", labelEn: "Green" },
+  ],
+}
+
+const SB_DESC_EN =
+  "Army sleeping bag is designed for field use, tourism, camping, evacuation tasks, and outdoor activities. The model has a practical construction, comfortable shape, and is available in several sizes and colors."
+const SB_DESC_UA =
+  "Спальний мішок Army призначений для використання в польових умовах, під час туризму, кемпінгу, евакуаційних задач та активного відпочинку. Модель має практичну конструкцію, зручну форму та доступна у кількох розмірах і кольорах."
+const SB_DESC_RU =
+  "Спальный мешок Army предназначен для использования в полевых условиях, туризме, кемпинге, эвакуационных задачах и активном отдыхе. Модель имеет практичную конструкцию, удобную форму и доступна в нескольких размерах и цветах."
+
+interface SleepingBagInput {
+  id: string
+  slug: string
+  code: string
+  temp: string
+}
+
+// Builds one of the 6 sleeping-bag products. All share the base description,
+// size/color variants and colorway galleries; each carries its own temperature
+// rating (from the model name) in the name, description and specifications.
+function makeSleepingBag({ id, slug, code, temp }: SleepingBagInput): Product {
+  return {
+    id,
+    slug,
+    category: "sleeping-bags",
+    categoryUa: "Спальні мішки Army",
+    categoryRu: "Спальные мешки Army",
+    name: `Army sleeping bag (${code}) ${temp}`,
+    nameUa: `Спальний мішок Army (${code}) ${temp}`,
+    nameRu: `Спальный мешок Army (${code}) ${temp}`,
+    price: 0,
+    description: `${SB_DESC_EN}\n\nTemperature rating: ${temp}.`,
+    descriptionUa: `${SB_DESC_UA}\n\nТемпературний режим: ${temp}.`,
+    descriptionRu: `${SB_DESC_RU}\n\nТемпературный режим: ${temp}.`,
+    specifications: {
+      "Model": code,
+      "Temperature rating": temp,
+      "Size": "LARGE / MEDIUM / SMALL",
+      "Color": "Gray / Green",
+      "Shape": "Mummy",
+      "Purpose": "Field use, tourism, camping",
+    },
+    specificationsUa: {
+      "Модель": code,
+      "Температурний режим": temp,
+      "Розмір": "LARGE / MEDIUM / SMALL",
+      "Колір": "Сірий / Зелений",
+      "Форма": "Кокон",
+      "Призначення": "Польові умови, туризм, кемпінг",
+    },
+    specificationsRu: {
+      "Модель": code,
+      "Температурный режим": temp,
+      "Размер": "LARGE / MEDIUM / SMALL",
+      "Цвет": "Серый / Зелёный",
+      "Форма": "Кокон",
+      "Назначение": "Полевые условия, туризм, кемпинг",
+    },
+    // Green studio photos are the default/catalog gallery until a color is chosen.
+    images: SB_GREEN_IMAGES,
+    isNew: true,
+    inStock: true,
+    variants: [VARIANT_SB_SIZE, VARIANT_SB_COLOR],
+    // Selecting "Сірий" shows only grey photos, "Зелений" only olive-green photos.
+    // The main image and thumbnails switch (and reset to the first photo) on change.
+    variantImages: {
+      gray: SB_GRAY_IMAGES,
+      green: SB_GREEN_IMAGES,
+    },
+  }
+}
+
+const SLEEPING_BAGS: Product[] = [
+  { id: "sleeping-bag-army-s10gc", slug: "sleeping-bag-army-s10gc-c-plus-10-l-plus-5", code: "S10GC", temp: "C+10 L+5" },
+  { id: "sleeping-bag-army-ws6gc", slug: "sleeping-bag-army-ws6gc-c-plus-6-l-0", code: "WS6GC", temp: "C+6 L 0" },
+  { id: "sleeping-bag-army-ws0gc", slug: "sleeping-bag-army-ws0gc-c-0-l-minus-5", code: "WS0GC", temp: "C 0 L -5" },
+  { id: "sleeping-bag-army-w-6gc", slug: "sleeping-bag-army-w-6gc-c-minus-6-l-minus-10", code: "W-6GC", temp: "C -6 L -10" },
+  { id: "sleeping-bag-army-w-10gc", slug: "sleeping-bag-army-w-10gc-c-minus-10-l-minus-15", code: "W-10GC", temp: "C -10 L -15" },
+  { id: "sleeping-bag-army-s15gb", slug: "sleeping-bag-army-s15gb-c-plus-15-l-plus-10", code: "S15GB", temp: "C+15 L+10" },
+].map(makeSleepingBag)
+
 export const products: Product[] = [
   // 1 — Folding mat in cover (folding-mats)
   {
@@ -391,7 +507,7 @@ export const products: Product[] = [
     descriptionUa:
       "Товарний асортимент спальних польових ізоляційних килимів Army L1 має широку варіацію за кольором, товщиною та видом кріплення. Усі вироби цього асортименту мають захисну ламіновану поверхню, що значно підвищує їх експлуатаційні властивості.\n\nВироби представлені у двох кольорах: чорному та Olive Green. Збільшена товщина килимів може бути 12 або 15 мм. Кріплення також доступне у двох варіантах: стандартне армійське кріплення (дві міцні поліпропіленові стрічки з швидким затягуванням) та покращене кріплення з додатковою ручкою для зручного перенесення або кріплення до рюкзака.\n\nНезважаючи на більші габарити та вагу порівняно з компактними моделями, ці килими значно підвищують комфорт при тривалому перебуванні людини в польових умовах.",
     descriptionRu:
-      "Товарный ассортимент спальных полевых изоляционных к��вриков Army L1 отличается широким выбором по цвету, толщине и типу крепления. Все изделия данной линейки имеют защитную ламинированную поверхность, что существенно повышает их эксплуатационные свойства.\n\nИзделия представлены в двух цветах: чёрном и Olive Green. Увеличенная толщина ковриков может быть 12 или 15 мм. Крепление также доступно в двух вариантах: стандартное армейское (две прочные полипропиленовые ленты с быстрым затягиванием) и улучшенное крепление с дополнительной ручкой для удобного переноса или крепления к рюкзаку.\n\nНесмотря на большие габариты и вес по сравне��ию с компактными моделями, эти коврики значительно повышают комфорт при длительном пребывании человека в полевых условиях.",
+      "Товарный ассортимент спальных полевых изоляционных к��вриков Army L1 отличается широким выбором по цвету, толщине и типу крепления. Все изделия данной линейки имеют защитную ламинированную поверхность, что существенно повышает их эксплуатационные свойства.\n\nИзделия представлены в двух цветах: чёрном и Olive Green. Увеличенная толщина ковриков может быть 12 или 15 мм. К��епление также доступно в двух вариантах: стандартное армейское (две прочные полипропиленовые ленты с быстрым затягиванием) и улучшенное крепление с дополнительной ручкой для удобного переноса или крепления к рюкзаку.\n\nНесмотря на большие габариты и вес по сравне��ию с компактными моделями, эти коврики значительно повышают комфорт при длительном пребывании человека в полевых условиях.",
     specifications: {
       "Size": "1900×600×12/15 mm",
       "Color": "Black / Olive Green",
@@ -440,7 +556,7 @@ export const products: Product[] = [
     descriptionUa:
       "Товарний асортимент спальних польових ізоляційних килимів Army L1 має широку варіацію за кольором, товщиною та видом кріплення. Усі вироби цього асортименту мають захисну ламіновану поверхню, що суттєво підвищує їх експлуатаційні властивості.\n\nВироби представлені у двох кольорах: Чорному та Olive Green. Збільшена товщина килимів може бути 12 або 15 мм. Кріплення також доступне у двох варіантах: стандартне армійське та покращене тактичне кріплення з додатковою ручкою для зручного перенесення або кріплення до рюкзака чи тулуба.\n\nНезважаючи на більші габарити та вагу, ці килими значно покращують комфорт при тривалому перебуванні людини в польових умовах.",
     descriptionRu:
-      "Товарный ассортимент спальных полевых изоляционных ко��риков Army L1 отличается широким выбором по цвету, толщине и типу крепления. Все изделия данной линейки имеют защитную ламинированную поверхность, что существенно повышает их эксплуатационные свойства.\n\nИзделия представлены в двух цветах: чёрном и Olive Green. Увеличенная толщина ковриков может быть 12 или 15 мм. Крепление также доступно в двух вариантах: стандартное армейское и улучшенное тактическое крепление с дополнительной ручкой для удобного переноса или крепления к рюкзаку или телу.\n\nНесмотря на большие габариты и вес, эти коврики значительно повышают комфорт при д��ительном пребывании человека в полевых условиях.",
+      "Товарный ассортимент спальных полевых изоляционных ко��риков Army L1 отличается широким выбором по цвету, толщине и типу крепления. Все изделия данной линейки имеют защитную ламинированную поверхность, что существенно повышает их эксплуатационные свойства.\n\nИзделия представлены в двух цветах: чёрном и Olive Green. Увеличенная толщина ковриков может быть 12 или 15 мм. Крепление также доступно в двух вариантах: стандартное армейское и улучшен��ое тактическое крепление с дополнительной ручкой для удобного переноса или крепления к рюкзаку или телу.\n\nНесмотря на большие габариты и вес, эти коврики значительно повышают комфорт при д��ительном п��ебывании человека в полевых условиях.",
     specifications: {
       "Size": "1900×600×12/15 mm",
       "Color": "Black / Olive Green",
@@ -684,7 +800,7 @@ export const products: Product[] = [
     description:
       "Designed for professionals, this seat meets high quality standards and offers wide functionality. It consists of two sections which, when unfolded, form a comfortable small rectangular mat, isolating a much larger body area from cold and moisture. It is attached using straps and buttons to a tactical belt or any MOLLE-compatible belt; fastex buckles allow quick attachment and removal, and the height is adjustable. The set includes a universal strap with two loop tapes for quick fixation on any side. The cover is made of durable, wear-resistant fabric. Each section is 12 mm thick, so joined together the total thickness is 24 mm. The filling has enhanced density and thermal insulation and is completely non-absorbent.",
     descriptionUa:
-      "Виріб призначений для професіоналів, відповідає високим стандартам якості та забезпечує широкий функціонал використання. Сидіння складається з двох секцій, які при розгортанні утворюють зручний невеликий килимок прямокутної форми, що дозволяє ізолювати значно більшу площу тіла від холоду та вологи. Кріплення здій��нюється за допомогою строп і кнопок на тактичний пояс або будь-який ремінь з системою MOLLE; фастекси дозволяють швидко пристібати та знімати сидіння, висота кріплення регулюється. У комплекті є універсальний ремінь з двома стрічками-петельками для швидкої фіксації на будь-якій стороні. Чохол виготовлений з міцної тканини, стійкої до зносу. Кожна секція має товщину 12 мм, тому при з'єднан��і двох секцій загальна товщина становить 24 мм. Наповнювач має підвищені характеристики щільності та теплоізоляції, а також повністю не вбирає вологу.",
+      "Виріб призначений для професіоналів, відповідає високим стандартам якості та забезпечує широкий функціон��л використання. Сидіння складається з двох секцій, які при розгортанні утворюють зручний невеликий килимок прямокутної форми, що дозволяє ізолювати значно більшу площу тіла від холоду та вологи. Кріплення здій��нюється за допомогою строп і кнопок на тактичний пояс або будь-який ремінь з системою MOLLE; фастекси дозволяють швидко пристібати та знімати сидіння, висота кріплення регулюється. У комплекті є універсальний ремінь з двома стрічками-петельками для швидкої фіксації на будь-якій стороні. Чохол виготовлений з міцної тканини, стійкої до зносу. Кожна секція має товщину 12 мм, тому при з'єднан��і двох секцій загальна товщина становить 24 мм. Наповнювач має підвищені характеристики щільності та теплоізоляції, а також повністю не вбирає вологу.",
     descriptionRu:
       "Изделие предназначено для профессионалов, соответствует высоким стандартам качества и обеспечивает широкий функционал использования. Сиденье состоит из двух секций, которые при разворачивании образуют удобный небольшой коврик прямоугольной формы, что позволяет изолировать значительно большую площадь тела от холода и влаги. Крепление осуществляется с помощью строп и кнопок на т��ктический пояс или любой ремень с системой MOLLE; фастексы позволяют быстро пристёгивать и снимать сиденье, высота креп��ения регулируется. В комплекте имеется универсальный ремень с двумя петельками для быстрой фиксации на любой стороне. Чехол изго��овлен из прочной ткани, устойчивой к износу. Каждая секция имеет толщину 12 мм, поэтому при соединении двух секций общая толщина составляет 24 мм. Наполнитель обладает повышенными характеристиками плотности и теплоизоляции, а также полностью не впитывает влагу.",
     specifications: {
@@ -735,7 +851,7 @@ export const products: Product[] = [
     descriptionUa:
       "Виріб призначений для професіоналів, відповідає високим стандартам якості та забезпечує широкий ��ункціонал. Таку модель сидіння активно використовують спецпідрозділи поліції та військові. Сидіння має збільшену товщину та складається з однієї секції прямокутної форми, кріпиться за допомогою регулюючих петельок та міцних застібок системи фастекс для швидкого пристібання та знімання, висота кріплення легко регулюється. Чохол виготовлений з міцної тканини, стійкої до зн��су, ��а обладнаний зручним клапаном для заміни наповнювача або прання. Наповнювач Monoisol HD має підвищені характеристики щільності, теплоізоляції та повністю не вбирає вологу.",
     descriptionRu:
-      "Изделие предназначено для профессионалов, соответствует высоким стандартам ка��е��тва и обеспечивает широкий функционал. Такую модель сиденья используют спецподразделения полиции и военные. Сиденье имеет увеличенную толщину и состоит из одной прямоугольной секции, крепится с помощью регулируемых петель и прочных застёжек системы фастекс для быстрого пристёгивания и снятия, высота крепления легко регулируется. Чехол изготовлен из прочной ткани, устойчивой к износу, и оснащён удобным клапаном для замены наполнителя или стирки. Наполнитель Monoisol HD обладает повышенными характеристиками плотности и теплоизоляции и полностью не впитывает влагу.",
+      "Изделие предназначено для профессионалов, соответствует высоким стандартам ка��е��тва и обеспечивает широкий функционал. Такую модель сиденья используют спецподразделения полиции и военные. Сиденье имеет увеличенную толщину и состоит из одной прямоугольной секции, крепится с помощью регулируемых петель и прочных застёжек системы фастекс для быстрого пристёгивания и снятия, высота крепления легко регулируется. Чехол изготовлен из прочной ткани, устойчивой к износу, и оснащён удобным клапаном для замены наполнителя или стирки. Наполнитель Monoisol HD обладает повышенными характеристиками плотности и те��лоизоляции и полностью не впитывает влагу.",
     specifications: {
       "Size": "300×400×20 mm",
       "Filling": "Monoisol HD",
@@ -781,7 +897,7 @@ export const products: Product[] = [
     description:
       "The standard covered field seat has high thermal insulation properties and, thanks to the durable cover, will serve for many years. The cover fabric is available in three colors: Multicam, Pixel or dark green, and is equipped with a flap that allows replacing the filling or washing the cover. The product also has stronger elastic fixing straps and a reliable fastex buckle. If the filling wears out, you can order a new one or cut it yourself from 12 mm foam polyethylene.",
     descriptionUa:
-      "Сидіння польове в чохлі стандартне має високі теплоізоляційні показники, а завдяки міцному чохлу прослужить вам не один рік. Тканина чохла може бути у трьох кольорах: Мультикам, Піксель або темно-зелений, та обладнана клапаном, що дозволяє замінити наповнювач або випрати чохол. Додатково виріб оснащений більш міцними еластичними стрічками-фіксато��ами та надійною застібкою фастекс. У разі зносу наповнювача можна замовити новий або вирізати самостійно зі спіненого поліетилену товщиною 12 мм.",
+      "Сиді��ня польове в чохлі стандартне має високі теплоізоляційні показники, а завдяки міцному чохлу прослужить вам не один рік. Тканина чохла може бути у трьох кольорах: Мультикам, Піксель або темно-зелений, та обладнана клапаном, що дозволяє замінити наповнювач або випрати чохол. Додатково виріб оснащений більш міцними еластичними стрічками-фіксато��ами та надійною застібкою фастекс. У разі зносу наповнювача можна замовити новий або вирізати самостійно зі спіненого поліетилену товщиною 12 мм.",
     descriptionRu:
       "Полевое сиденье в чехле стандартное обладает высокими теплоизоляционными пок��зателями, а благодаря прочному чехлу прослужит вам не один год. Ткань чехла может быть трёх цветов: Мультикам, Пиксель или тёмно-зелён��й, и оснащена клапаном, позволяющим заменить наполнитель или постирать чехол. Дополнительно изделие оснащено более прочными эластичными лентами-фиксаторами и надёжной застёжкой фастекс. В случае износа наполнителя можно заказать новый или вырезать самостоятельно из вспененного полиэтилена толщиной 12 мм.",
     specifications: {
@@ -931,9 +1047,9 @@ export const products: Product[] = [
     description:
       "The seat is made of foam polyethylene, additionally laminated with a protective layer on the outer side. The material has a high level of thermal insulation and is completely waterproof, providing reliable protection from contact with cold or wet surfaces. It is equipped with a convenient fastex attachment system to the body; the elastic attachment straps allow secure fixation on people of different builds. Thanks to its very low weight, it can be carried over long distances. The seat is designed for use on short hiking trips, outdoor recreation, etc.",
     descriptionUa:
-      "Сидіння виготовлено зі спіненого поліетилену та додатково ламіноване захисним шаром з зовнішньої сторони. Матеріал сидіння має високий рівень теплоізоляційних властивостей та є повністю вологонепроникним, завдяки чому створюється надійний захист від контак��у з холодною або вологою поверхнею. Виріб оснащений зручною системою кріплення фастекс до тулуба людини; стрічки кріплення виготовлені з еластичного матеріалу, що дозволяє міцно фіксувати сидіння на людях різної статури. Завдяки дуже малій вазі сидіння зручно носити з собою на великі відстані. Сидіння призначене для використання в нет��ивалих туристичних походах, відпочинку на природі тощо.",
+      "Сидіння виготовлено зі спіненого поліетилену та додатково ламіноване захисним шаром з зовнішньої сторони. Матеріал сидіння має високий рівень теплоізоляційних властивостей та є повністю вологонепроникним, завдяки чому створюється надійний захист від контак��у з холодною або вологою поверхнею. Виріб оснащений зручно�� системою кріплення фастекс до тулуба людини; стрічки кріплення вигото��лені з еластичного матеріалу, що дозволяє міцно фіксувати сидіння на людях різної статури. Завдяки дуже малій вазі сидіння зручно носити з собою на великі відстані. Сидіння призначене для використання в нет��ивалих туристичних походах, відпочинку на природі тощо.",
     descriptionRu:
-      "Сиденье изготовлено из вспененного полиэтилена и дополнительно ламинировано защитным слоем с внешней стороны. Материал сиденья обладает высоким уровнем теплоизоляционных свойств и полностью ��лагонепроницаем, благодаря чему создаётся надёжная защита от контакта с холодной или влажной поверхностью. Изделие оснащено удобной системой крепления фастекс к телу человека; крепёжные ленты изготовлены из эластичного материала, что позволяет надёжно фиксировать сиденье на людях разной комплекции. Благодаря очень малому весу сиденье удобно носить с собой на большие расстояния. Сиденье предна��начено для использования в непродолжительных туристических походах, отдыхе на природе и т.д.",
+      "Сиденье изготовлено из вспененного полиэтилена и дополнительно ламинировано защитным слоем с внешней стороны. Материал сиденья обладает высоким уровнем теплоизоляционных свойств и полностью ��лагонепроницаем, благодаря чему создаётся надёжная защита от контакта с холодно�� или влажной поверхностью. Изделие оснащено удобной системой крепления фастекс к телу человека; крепёжные ленты изготовлены из эластичного материала, что позволяет надёжно фиксировать сиденье на людях разной комплекции. Благодаря очень малому весу сиденье удобно носить с собой на большие расстояния. Сиденье предна��начено для использования в непродолжительных туристических походах, отдыхе на природе и т.д.",
     specifications: {
       "Size": "350×270×10 mm",
       "Color": "Black",
@@ -976,7 +1092,7 @@ export const products: Product[] = [
     descriptionUa:
       "Виріб є покращеною моделлю стандартного польового сидіння завдяки збільшеній товщині, більш зручній формі та посиленій системі кріплення. Сидіння має збільшені захисні шари ламінації з двох сторін. У кріпленні використовується поліамідна еластична стрічка шириною 30 мм, завдяки чому збільшується пружність та сила прилягання виробу до тулуба людини. Кути виробу зроблені більш округлими, щоб не чіплятися за інші предмети, а збільшена товщина до 20–25 мм надійно захищає тіло від будь-якої нерівної та жорсткої поверхні. Такий виріб стане у пригоді при тривалому перебуванні в польових умовах туристичного походу або при виконанні професійних завдань просто неба.",
     descriptionRu:
-      "Изделие является улучшенной моделью стандартного полевого сиденья за счёт увеличенной толщины, более удобной формы и усиленной системы крепления. Сиденье имеет увеличенные защитные слои ламинации с двух сторон. В креплении используется полиамидная эластичная лента шириной 30 мм, благодаря чему увеличивается упругость и сила прилегания изделия к телу человека. Углы изделия сделаны более округлыми, чтобы не цеплялись за другие предметы, а увеличенная толщина до 20–25 мм надёжно защищает тело от любой неровной и жёсткой поверхности. Такое изделие станет отличным помощником при длительном пребывании в полевых условиях туристического похода или при выполнении профессиональных задач под открытым небом.",
+      "Изделие является улучшенной моделью стандартного полевого сиденья за счёт увеличенной толщины, более удобной формы и усиленной системы крепления. Сиденье имеет увеличенные защитные слои ламинации с двух сторон. В креплении используется полиамидная эластичная лента шириной 30 мм, благодаря чему увеличивается упругость и сила прилегания изделия к телу человека. Углы изделия сделаны более округлыми, чтобы не цеплялись за другие предметы, а увеличенная ��олщина до 20–25 мм надёжно защищает тело от любой неровной и жёсткой поверхности. Такое изделие станет отличным помощником при длительном пребывании в полевых условиях туристического похода или при выполнении профессиональных задач под открытым небом.",
     specifications: {
       "Size": "260×340×20 mm (up to 25 mm)",
       "Color": "Olive Green",
@@ -1004,6 +1120,10 @@ export const products: Product[] = [
     images: FS_INSULATED_L2_IMAGES,
     inStock: true,
   },
+
+  // 15..20 — Sleeping bags Army (sleeping-bags): 6 temperature-rated models,
+  // each with size (LARGE/MEDIUM/SMALL) + color (Сірий/Зелений) variants.
+  ...SLEEPING_BAGS,
 ]
 
 export const categories: Category[] = [
@@ -1012,21 +1132,29 @@ export const categories: Category[] = [
     name: "Roll Mats Army",
     nameUa: "Каремати рулонні Army",
     nameRu: "Карематы рулонные Army",
-    image: "/images/categories/karematy-rulonni.jpg",
+    image: "/images/products-real/army-l1-standard/preview-00114.webp",
   },
   {
     id: "folding-mats",
     name: "Folding Mats & Mattresses Army",
     nameUa: "Каремати та матраци розкладні Army",
     nameRu: "Карематы и матрацы раскладные Army",
-    image: "/images/categories/karematy-rozkladni.jpg",
+    image: "/images/products-real/folding-mat-cover/main-real.webp",
   },
   {
     id: "field-seats",
     name: "Field Seats Army",
     nameUa: "Сидіння польові Army",
     nameRu: "Сиденья полевые Army",
-    image: "/images/categories/sidinnia-polovi.jpg",
+    image: "/images/products-real/field-seat-2x-folding/gallery-2.webp",
+  },
+  {
+    id: "sleeping-bags",
+    name: "Army sleeping bags",
+    nameUa: "Спальні мішки Army",
+    nameRu: "Спальные мешки Army",
+    // Real client photo of a green Army sleeping bag (studio, white background).
+    image: "/images/products-real/sleeping-bags/green/main.webp",
   },
 ]
 
