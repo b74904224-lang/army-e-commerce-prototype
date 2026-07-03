@@ -16,6 +16,7 @@ import {
   isAdminAuthConfigured,
 } from "../lib/adminAuth.js"
 import { getPrisma, tryDb } from "../lib/db.js"
+import { env } from "../config/env.js"
 
 export const adminRouter = Router()
 
@@ -247,4 +248,33 @@ adminRouter.get("/users", requireAdmin, async (_req, res) => {
   )
   if (!result.ok) return dbUnavailable(res)
   res.json({ users: result.value })
+})
+
+/* ------------------------------ Status ------------------------------- */
+
+// GET /api/admin/status — storage mode + entity counts for the dashboard.
+adminRouter.get("/status", requireAdmin, async (_req, res) => {
+  const db = getPrisma()
+  const dbConfigured = env.dbConfigured
+  if (!db) {
+    return res.json({
+      dbConfigured,
+      dbReachable: false,
+      source: "files",
+      counts: { products: 0, orders: 0, users: 0 },
+    })
+  }
+  const result = await tryDb(async (d) => {
+    const [products, orders, users] = await Promise.all([d.product.count(), d.order.count(), d.user.count()])
+    return { products, orders, users }
+  }, "admin.status")
+  if (!result.ok) {
+    return res.json({
+      dbConfigured,
+      dbReachable: false,
+      source: "files",
+      counts: { products: 0, orders: 0, users: 0 },
+    })
+  }
+  res.json({ dbConfigured, dbReachable: true, source: "database", counts: result.value })
 })
