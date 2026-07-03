@@ -13,6 +13,7 @@ import { env } from "./config/env.js"
 import { productsRouter } from "./routes/products.js"
 import { ordersRouter } from "./routes/orders.js"
 import { authRouter } from "./routes/auth.js"
+import { adminRouter } from "./routes/admin.js"
 import { notFound, errorHandler } from "./middleware/errorHandler.js"
 
 const app = express()
@@ -32,7 +33,7 @@ app.use(
       if (!origin || env.corsOrigins.includes(origin)) return callback(null, true)
       callback(new Error(`Origin ${origin} is not allowed by CORS`))
     },
-    methods: ["GET", "POST", "PATCH", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "Accept"],
   }),
 )
@@ -56,6 +57,7 @@ app.get("/health", (_req, res) => res.json({ status: "ok", uptime: process.uptim
 app.use("/api/products", productsRouter)
 app.use("/api/orders", ordersRouter)
 app.use("/api/auth", authRouter)
+app.use("/api/admin", adminRouter)
 
 app.use(notFound)
 app.use(errorHandler)
