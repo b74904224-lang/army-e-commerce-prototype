@@ -223,6 +223,101 @@ const SEAT_INSULATED_L2_IMAGES = FS_SEAT("field-seat-insulated-l2", [
   "gallery-04.webp",
 ])
 
+/* ---------------- Sleeping bags (Спальні мішки Army) — mirror of lib/catalog.ts --------------- */
+// 6 temperature-rated models sharing size (LARGE/MEDIUM/SMALL) + color
+// (Сірий/Зелений) variants. Colorway galleries (variantImages) are a frontend
+// concern handled in lib/catalog.ts; here we only expose the selectable variants
+// so cart/order payloads carry the chosen size and color. Green studio photos are
+// the default catalog gallery (no orange photos exist in the client archive).
+const CATEGORY_SLEEPING_BAGS = {
+  category: "sleeping-bags",
+  categoryUa: "Спальні мішки Army",
+  categoryRu: "Спальные мешки Army",
+}
+const SB_GREEN_IMAGES = ["main.webp", ...Array.from({ length: 9 }, (_, i) => `gallery-${i + 1}.webp`)].map(
+  (f) => `/images/products-real/sleeping-bags/green/${f}`,
+)
+const VARIANT_SB_SIZE: ProductVariantGroup = {
+  id: "size",
+  labelUa: "Розмір",
+  labelRu: "Размер",
+  labelEn: "Size",
+  options: [
+    { id: "large", labelUa: "LARGE", labelRu: "LARGE", labelEn: "LARGE" },
+    { id: "medium", labelUa: "MEDIUM", labelRu: "MEDIUM", labelEn: "MEDIUM" },
+    { id: "small", labelUa: "SMALL", labelRu: "SMALL", labelEn: "SMALL" },
+  ],
+}
+const VARIANT_SB_COLOR: ProductVariantGroup = {
+  id: "color",
+  labelUa: "Колір",
+  labelRu: "Цвет",
+  labelEn: "Color",
+  options: [
+    { id: "gray", labelUa: "Сірий", labelRu: "Серый", labelEn: "Gray" },
+    { id: "green", labelUa: "Зелений", labelRu: "Зелёный", labelEn: "Green" },
+  ],
+}
+const SB_DESC_EN =
+  "Army sleeping bag is designed for field use, tourism, camping, evacuation tasks, and outdoor activities. The model has a practical construction, comfortable shape, and is available in several sizes and colors."
+const SB_DESC_UA =
+  "Спальний мішок Army призначений для використання в польових умовах, під час туризму, кемпінгу, евакуаційних задач та активного відпочинку. Модель має практичну конструкцію, зручну форму та доступна у кількох розмірах і кольорах."
+const SB_DESC_RU =
+  "Спальный мешок Army предназначен для использования в полевых условиях, туризме, кемпинге, эвакуационных задачах и активном отдыхе. Модель имеет практичную конструкцию, удобную форму и доступна в нескольких размерах и цветах."
+
+function makeSleepingBag(opts: { id: string; slug: string; code: string; temp: string }): Product {
+  const { id, slug, code, temp } = opts
+  return {
+    id,
+    slug,
+    ...CATEGORY_SLEEPING_BAGS,
+    name: `Army sleeping bag (${code}) ${temp}`,
+    nameUa: `Спальний мішок Army (${code}) ${temp}`,
+    nameRu: `Спальный мешок Army (${code}) ${temp}`,
+    price: 0,
+    description: `${SB_DESC_EN}\n\nTemperature rating: ${temp}.`,
+    descriptionUa: `${SB_DESC_UA}\n\nТемпературний режим: ${temp}.`,
+    descriptionRu: `${SB_DESC_RU}\n\nТемпературный режим: ${temp}.`,
+    specifications: {
+      "Model": code,
+      "Temperature rating": temp,
+      "Size": "LARGE / MEDIUM / SMALL",
+      "Color": "Gray / Green",
+      "Shape": "Mummy",
+      "Purpose": "Field use, tourism, camping",
+    },
+    specificationsUa: {
+      "Модель": code,
+      "Температурний режим": temp,
+      "Розмір": "LARGE / MEDIUM / SMALL",
+      "Колір": "Сірий / Зелений",
+      "Форма": "Кокон",
+      "Призначення": "Польові умови, туризм, кемпінг",
+    },
+    specificationsRu: {
+      "Модель": code,
+      "Температурный режим": temp,
+      "Размер": "LARGE / MEDIUM / SMALL",
+      "Цвет": "Серый / Зелёный",
+      "Форма": "Кокон",
+      "Назначение": "Полевые условия, туризм, кемпинг",
+    },
+    images: SB_GREEN_IMAGES,
+    isNew: true,
+    inStock: true,
+    variants: [VARIANT_SB_SIZE, VARIANT_SB_COLOR],
+  }
+}
+
+const SLEEPING_BAGS: Product[] = [
+  { id: "sleeping-bag-army-s10gc", slug: "sleeping-bag-army-s10gc-c-plus-10-l-plus-5", code: "S10GC", temp: "C+10 L+5" },
+  { id: "sleeping-bag-army-ws6gc", slug: "sleeping-bag-army-ws6gc-c-plus-6-l-0", code: "WS6GC", temp: "C+6 L 0" },
+  { id: "sleeping-bag-army-ws0gc", slug: "sleeping-bag-army-ws0gc-c-0-l-minus-5", code: "WS0GC", temp: "C 0 L -5" },
+  { id: "sleeping-bag-army-w-6gc", slug: "sleeping-bag-army-w-6gc-c-minus-6-l-minus-10", code: "W-6GC", temp: "C -6 L -10" },
+  { id: "sleeping-bag-army-w-10gc", slug: "sleeping-bag-army-w-10gc-c-minus-10-l-minus-15", code: "W-10GC", temp: "C -10 L -15" },
+  { id: "sleeping-bag-army-s15gb", slug: "sleeping-bag-army-s15gb-c-plus-15-l-plus-10", code: "S15GB", temp: "C+15 L+10" },
+].map(makeSleepingBag)
+
 export const products: Product[] = [
   // 1 — Folding mat in cover (folding-mats)
   {
@@ -269,7 +364,7 @@ export const products: Product[] = [
     variants: [VARIANT_THICKNESS_12_15],
   },
 
-  // 2 — Army L1 sleeping mat, standard attachment (roll-mats)
+  // 2 ��� Army L1 sleeping mat, standard attachment (roll-mats)
   {
     id: "army-l1-standard",
     slug: "army-l1-standard",
@@ -396,7 +491,7 @@ export const products: Product[] = [
     },
     specificationsRu: {
       "Размер коврика": "1900×600×15 мм",
-      "Цвет": "Чёрный / Olive Green",
+      "Цвет": "Чёрны�� / Olive Green",
       "Поверхность": "Ламинированная с одной стороны",
       "Материал чехла": "100% полиэстер",
       "Макс. объём чехла": "35 л",
@@ -693,7 +788,7 @@ export const products: Product[] = [
     descriptionUa:
       "Виріб, на відміну від стандартного сидіння польового в чохлі, має покращені властивості, які збільшують зручність при використанні. Сидіння має дві додаткові точки кріплення до ременя, а фіксуючі стрічки мають особливу форму, яка дозволяє більш зручно обгортати тулуб людини. Тканина чохла може бути у трьох кольорах: Мультикам, Піксель або темно-зелений, та обладнана клапаном для заміни наповнювача або прання чохла.",
     descriptionRu:
-      "Изделие, в отличие от стандартного полевого сиденья в чехле, имеет улучшенные свойства, которые повышают удобство использования. Сиденье имеет две дополнительные точки крепления к ремню, а фиксирующие ленты обладают особой формой, позволяющей более удобно обхватывать тело человека. Ткань чехла может быть трёх цветов: Мультикам, Пиксель или тёмно-зелёный, и оснащена клапаном для замены наполнителя или стирки чехла.",
+      "Изделие, в отличие от стандартного полевого сиденья в чехле, имеет улучшенные свойства, которые повышают удобство использования. Сиденье имеет две дополнительные точки ��репления к ремню, а фиксирующие ленты обладают особой формой, позволяющей более удобно обхватывать тело человека. Ткань чехла может быть трёх цветов: Мультикам, Пиксель или тёмно-зелёный, и оснащена клапаном для замены наполнителя или стирки чехла.",
     specifications: {
       "Size": "300×400×12 mm",
       "Cover material": "100% Polyester",
@@ -854,4 +949,7 @@ export const products: Product[] = [
     images: SEAT_INSULATED_L2_IMAGES,
     inStock: true,
   },
+
+  // Sleeping bags Army (sleeping-bags) — 6 temperature-rated models.
+  ...SLEEPING_BAGS,
 ]
