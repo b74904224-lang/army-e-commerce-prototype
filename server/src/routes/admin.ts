@@ -119,11 +119,29 @@ adminRouter.get("/products", requireAdmin, async (_req, res) => {
   res.json({ products: result.value })
 })
 
+// GET /api/admin/products/:id — single product (all fields) for the editor.
+adminRouter.get("/products/:id", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await tryDb((d) => d.product.findUnique({ where: { id: req.params.id } }), "admin.products.get")
+  if (!result.ok) return dbUnavailable(res)
+  if (!result.value) return res.status(404).json({ success: false, message: "Product not found." })
+  res.json({ product: result.value })
+})
+
 // POST /api/admin/products — create.
 adminRouter.post("/products", requireAdmin, validateBody(productCreateSchema), async (req, res) => {
   const db = getPrisma()
   if (!db) return dbUnavailable(res)
   const body = req.body as z.infer<typeof productCreateSchema>
+
+  // Enforce slug uniqueness with a friendly 409 (instead of a raw Prisma error).
+  const existing = await tryDb((d) => d.product.findUnique({ where: { slug: body.slug } }), "admin.products.slugCheck")
+  if (!existing.ok) return dbUnavailable(res)
+  if (existing.value) {
+    return res.status(409).json({ success: false, message: `Слаг "${body.slug}" вже використовується.` })
+  }
+
   const result = await tryDb(
     (d) =>
       d.product.create({
@@ -162,6 +180,18 @@ adminRouter.patch("/products/:id", requireAdmin, validateBody(productUpdateSchem
   if (!db) return dbUnavailable(res)
   const body = req.body as z.infer<typeof productUpdateSchema>
 
+  // If the slug is changing, make sure no OTHER product already owns it.
+  if (body.slug !== undefined) {
+    const existing = await tryDb(
+      (d) => d.product.findUnique({ where: { slug: body.slug! } }),
+      "admin.products.slugCheck",
+    )
+    if (!existing.ok) return dbUnavailable(res)
+    if (existing.value && existing.value.id !== req.params.id) {
+      return res.status(409).json({ success: false, message: `Слаг "${body.slug}" вже використовується.` })
+    }
+  }
+
   const data: Prisma.ProductUpdateInput = {}
   if (body.slug !== undefined) data.slug = body.slug
   if (body.titleUa !== undefined) data.titleUa = body.titleUa
@@ -189,14 +219,30 @@ adminRouter.patch("/products/:id", requireAdmin, validateBody(productUpdateSchem
   res.json({ product: result.value })
 })
 
-// DELETE /api/admin/products/:id — delete.
+// DELETE /api/admin/products/:id — SOFT delete by default (isActive=false), so
+// a product is never physically removed by accident and can be restored via
+// "Показати". Pass ?hard=true to permanently remove the row.
 adminRouter.delete("/products/:id", requireAdmin, async (req, res) => {
   const db = getPrisma()
   if (!db) return dbUnavailable(res)
-  const result = await tryDb((d) => d.product.delete({ where: { id: req.params.id } }), "admin.products.delete")
+  const hard = req.query.hard === "true"
+
+  if (hard) {
+    const result = await tryDb((d) => d.product.delete({ where: { id: req.params.id } }), "admin.products.hardDelete")
+    if (!result.ok) {
+      return res.status(404).json({ success: false, message: "Product not found or database unavailable." })
+    }
+    await logAction(req.admin!.sub, "hardDelete", "product", req.params.id)
+    return res.json({ success: true, mode: "hard" })
+  }
+
+  const result = await tryDb(
+    (d) => d.product.update({ where: { id: req.params.id }, data: { isActive: false } }),
+    "admin.products.softDelete",
+  )
   if (!result.ok) return res.status(404).json({ success: false, message: "Product not found or database unavailable." })
-  await logAction(req.admin!.sub, "delete", "product", req.params.id)
-  res.json({ success: true })
+  await logAction(req.admin!.sub, "softDelete", "product", req.params.id)
+  res.json({ success: true, mode: "soft", product: result.value })
 })
 
 /* ------------------------------ Orders ------------------------------- */

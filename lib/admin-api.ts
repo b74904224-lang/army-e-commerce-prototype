@@ -106,6 +106,42 @@ export interface AdminProduct {
   createdAt: string
 }
 
+// Full product record returned by GET /api/admin/products/:id, with every
+// editable field including the JSON columns.
+export interface AdminProductDetail extends AdminProduct {
+  descriptionUa: string
+  descriptionRu: string
+  descriptionEn: string
+  images: unknown
+  variantOptions: unknown
+  variantImages: unknown
+  specs: unknown
+  updatedAt: string
+}
+
+// Payload accepted by create (POST) and update (PATCH). All optional on PATCH.
+export interface AdminProductInput {
+  slug: string
+  titleUa: string
+  titleRu: string
+  titleEn: string
+  descriptionUa?: string
+  descriptionRu?: string
+  descriptionEn?: string
+  category: string
+  subcategory?: string | null
+  price?: number | null
+  priceMode?: "REQUEST" | "FIXED"
+  currency?: string
+  mainImage?: string | null
+  images?: unknown
+  variantOptions?: unknown
+  variantImages?: unknown
+  specs?: unknown
+  isActive?: boolean
+  sortOrder?: number
+}
+
 export interface AdminOrderItem {
   id: string
   productSlug: string
@@ -162,4 +198,39 @@ export const adminFetcher = <T>(path: string) => adminRequest<T>(path, { method:
 
 export async function adminUpdateOrderStatus(id: string, status: AdminOrder["status"]) {
   return adminRequest(`/api/admin/orders/${id}/status`, { method: "PATCH", body: { status } })
+}
+
+/* --------------------------- Product CRUD ---------------------------- */
+
+export async function adminGetProduct(id: string): Promise<AdminProductDetail> {
+  const data = await adminRequest<{ product: AdminProductDetail }>(`/api/admin/products/${id}`, { method: "GET" })
+  return data.product
+}
+
+export async function adminCreateProduct(input: AdminProductInput): Promise<AdminProductDetail> {
+  const data = await adminRequest<{ product: AdminProductDetail }>("/api/admin/products", {
+    method: "POST",
+    body: input,
+  })
+  return data.product
+}
+
+export async function adminUpdateProduct(
+  id: string,
+  input: Partial<AdminProductInput>,
+): Promise<AdminProductDetail> {
+  const data = await adminRequest<{ product: AdminProductDetail }>(`/api/admin/products/${id}`, {
+    method: "PATCH",
+    body: input,
+  })
+  return data.product
+}
+
+/**
+ * Deletes a product. Soft by default (sets isActive=false); pass { hard: true }
+ * to permanently remove the row.
+ */
+export async function adminDeleteProduct(id: string, opts: { hard?: boolean } = {}): Promise<void> {
+  const query = opts.hard ? "?hard=true" : ""
+  await adminRequest(`/api/admin/products/${id}${query}`, { method: "DELETE" })
 }
