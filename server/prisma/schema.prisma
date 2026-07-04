@@ -203,6 +203,16 @@ model SitePage {
   // behaving exactly as before when these are untouched.
   showInHeader      Boolean  @default(false)
   showInFooter      Boolean  @default(false)
+  // CMS Phase 2: finer-grained navigation placement + per-surface labels.
+  // ADDITIVE + OPTIONAL: safe defaults keep existing rows and the storefront
+  // behaving exactly as before when these are untouched.
+  showInMobileMenu  Boolean  @default(false)
+  showInQuickLinks  Boolean  @default(false)
+  headerGroup       String?
+  footerGroup       String?
+  navLabelUa        String?
+  navLabelRu        String?
+  navLabelEn        String?
   sortOrder         Int      @default(0)
   coverImage        String?
   pageType          String   @default("DEFAULT") // DEFAULT | LANDING | INFO

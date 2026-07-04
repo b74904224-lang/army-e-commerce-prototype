@@ -1,9 +1,10 @@
 "use client"
 
-import { Search, User, Heart, ShoppingBag, Menu, X, LogOut, LayoutDashboard } from "lucide-react"
+import { Search, User, Heart, ShoppingBag, Menu, X, LogOut, LayoutDashboard, ChevronDown } from "lucide-react"
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
 import { useNavPages } from "@/lib/use-site-content"
+import { resolveNavLabel } from "@/lib/nav-groups"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
@@ -11,10 +12,14 @@ import { motion, AnimatePresence } from "framer-motion"
 import { useState } from "react"
 
 const translations = {
-  ua: { new: "Новинки", about: "Про бренд", products: "Товар", blog: "Блог", hi: "Привіт", logout: "Вийти", login: "Вхід", register: "Реєстрація", account: "Кабінет" },
-  ru: { new: "Новинки", about: "О бренде", products: "Товары", blog: "Блог", hi: "Привет", logout: "Выйти", login: "Вход", register: "Регистрация", account: "Кабинет" },
-  en: { new: "New", about: "About", products: "Products", blog: "Blog", hi: "Hi", logout: "Log out", login: "Sign in", register: "Register", account: "Account" }
+  ua: { new: "Новинки", about: "Про бренд", products: "Товар", blog: "Блог", more: "Ще", hi: "Привіт", logout: "Вийти", login: "Вхід", register: "Реєстрація", account: "Кабінет" },
+  ru: { new: "Новинки", about: "О бренде", products: "Товары", blog: "Блог", more: "Ещё", hi: "Привет", logout: "Выйти", login: "Вход", register: "Регистрация", account: "Кабинет" },
+  en: { new: "New", about: "About", products: "Products", blog: "Blog", more: "More", hi: "Hi", logout: "Log out", login: "Sign in", register: "Register", account: "Account" }
 }
+
+// When more than this many CMS pages are flagged for the header, collapse them
+// all into a "More" dropdown so the primary nav layout never breaks.
+const HEADER_INLINE_LIMIT = 3
 
 export function Header() {
   const {
@@ -30,13 +35,20 @@ export function Header() {
   const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const t = translations[language]
 
-  // Manager-created pages flagged for the header nav (empty when API is off).
+  // Manager-created pages flagged for each navigation surface (empty when the
+  // API is off, so the built-in nav always renders). getNavPages already sorts
+  // by sortOrder then title.
   const { pages: navPages } = useNavPages()
   const headerPages = navPages.filter((p) => p.showInHeader)
-  const navTitle = (p: (typeof navPages)[number]) =>
-    (language === "ua" ? p.titleUa : language === "ru" ? p.titleRu : p.titleEn) || p.titleUa || p.slug
+  const mobilePages = navPages.filter((p) => p.showInMobileMenu)
+  const navTitle = (p: (typeof navPages)[number]) => resolveNavLabel(p, language)
+
+  // Keep the primary nav compact: show a few links inline, collapse the rest.
+  const inlineHeaderPages = headerPages.length <= HEADER_INLINE_LIMIT ? headerPages : []
+  const moreHeaderPages = headerPages.length <= HEADER_INLINE_LIMIT ? [] : headerPages
 
   const closeMobile = () => setMobileMenuOpen(false)
 
@@ -101,7 +113,7 @@ export function Header() {
             >
               {t.blog}
             </Link>
-            {headerPages.map((p) => (
+            {inlineHeaderPages.map((p) => (
               <Link
                 key={p.slug}
                 href={routes.page(p.slug)}
@@ -110,6 +122,43 @@ export function Header() {
                 {navTitle(p)}
               </Link>
             ))}
+            {moreHeaderPages.length > 0 && (
+              <div className="relative">
+                <button
+                  onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+                  className="flex items-center gap-1 text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide"
+                  aria-haspopup="true"
+                  aria-expanded={moreMenuOpen}
+                >
+                  {t.more}
+                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <AnimatePresence>
+                  {moreMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMoreMenuOpen(false)} />
+                      <motion.div
+                        initial={{ opacity: 0, y: -8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        className="absolute left-0 mt-2 w-56 bg-background border border-border rounded shadow-xl z-50 overflow-hidden py-1"
+                      >
+                        {moreHeaderPages.map((p) => (
+                          <Link
+                            key={p.slug}
+                            href={routes.page(p.slug)}
+                            onClick={() => setMoreMenuOpen(false)}
+                            className="block px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                          >
+                            {navTitle(p)}
+                          </Link>
+                        ))}
+                      </motion.div>
+                    </>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
           </nav>
 
           {/* Right side actions */}
@@ -299,7 +348,7 @@ export function Header() {
               >
                 {t.blog}
               </Link>
-              {headerPages.map((p) => (
+              {mobilePages.map((p) => (
                 <Link
                   key={p.slug}
                   href={routes.page(p.slug)}

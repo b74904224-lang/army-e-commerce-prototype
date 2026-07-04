@@ -3,6 +3,7 @@
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
 import { useSiteSettings, useNavPages } from "@/lib/use-site-content"
+import { FOOTER_GROUPS, footerGroupKey, footerGroupLabel, resolveNavLabel } from "@/lib/nav-groups"
 import Link from "next/link"
 import { Instagram, Facebook, Send, Mail, Phone, MapPin } from "lucide-react"
 
@@ -21,6 +22,7 @@ const translations = {
     contact: "Контакти",
     address: "Київ, Україна",
     workingHours: "Пн-Пт: 9:00 - 18:00",
+    quickLinks: "Швидкі посилання",
     rights: "Всі права захищено."
   },
   ru: {
@@ -37,6 +39,7 @@ const translations = {
     contact: "Контакты",
     address: "Киев, Украина",
     workingHours: "Пн-Пт: 9:00 - 18:00",
+    quickLinks: "Быстрые ссылки",
     rights: "Все права защищены."
   },
   en: {
@@ -53,6 +56,7 @@ const translations = {
     contact: "Contact",
     address: "Kyiv, Ukraine",
     workingHours: "Mon-Fri: 9:00 AM - 6:00 PM",
+    quickLinks: "Quick links",
     rights: "All rights reserved."
   }
 }
@@ -65,8 +69,16 @@ export function Footer() {
   // Manager-created pages flagged for the footer (empty when API is off).
   const { pages: navPages } = useNavPages()
   const footerPages = navPages.filter((p) => p.showInFooter)
-  const navTitle = (p: (typeof navPages)[number]) =>
-    (language === "ua" ? p.titleUa : language === "ru" ? p.titleRu : p.titleEn) || p.titleUa || p.slug
+  const quickPages = navPages.filter((p) => p.showInQuickLinks)
+  const navTitle = (p: (typeof navPages)[number]) => resolveNavLabel(p, language)
+
+  // Ungrouped footer pages join the built-in "Information" column; grouped ones
+  // render as their own extra columns (in the canonical group order).
+  const defaultFooterPages = footerPages.filter((p) => footerGroupKey(p.footerGroup) === "")
+  const groupedFooterColumns = FOOTER_GROUPS.map((g) => ({
+    group: g,
+    pages: footerPages.filter((p) => footerGroupKey(p.footerGroup) === g.value),
+  })).filter((col) => col.pages.length > 0)
 
   // DB-managed values with graceful fallbacks.
   const phone = settings?.phone?.trim() || "+380 (50) 123-45-67"
@@ -195,7 +207,7 @@ export function Footer() {
                   {t.contact}
                 </Link>
               </li>
-              {footerPages.map((p) => (
+              {defaultFooterPages.map((p) => (
                 <li key={p.slug}>
                   <Link
                     href={routes.page(p.slug)}
@@ -207,6 +219,25 @@ export function Footer() {
               ))}
             </ul>
           </div>
+
+          {/* Manager-defined footer groups (extra columns) */}
+          {groupedFooterColumns.map((col) => (
+            <div key={col.group.value}>
+              <h3 className="font-semibold mb-4">{footerGroupLabel(col.group.value, language)}</h3>
+              <ul className="space-y-2">
+                {col.pages.map((p) => (
+                  <li key={p.slug}>
+                    <Link
+                      href={routes.page(p.slug)}
+                      className="text-background/70 hover:text-background transition-colors"
+                    >
+                      {navTitle(p)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
 
           {/* Contact */}
           <div>
@@ -232,6 +263,24 @@ export function Footer() {
             <p className="mt-4 text-sm text-background/50">{workingHours}</p>
           </div>
         </div>
+
+        {/* Quick links (opt-in, only when the manager flags pages for them) */}
+        {quickPages.length > 0 && (
+          <nav
+            aria-label={t.quickLinks}
+            className="mt-12 pt-8 border-t border-background/10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
+          >
+            {quickPages.map((p) => (
+              <Link
+                key={p.slug}
+                href={routes.page(p.slug)}
+                className="text-sm text-background/60 hover:text-background transition-colors"
+              >
+                {navTitle(p)}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         {/* Bottom */}
         <div className="mt-12 pt-8 border-t border-background/10 text-center text-sm text-background/50">

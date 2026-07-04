@@ -1,9 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import useSWR from "swr"
 import Link from "next/link"
-import { adminFetcher, adminDeletePage, type AdminSitePage } from "@/lib/admin-api"
+import { adminFetcher, adminDeletePage, adminUpdatePage, type AdminSitePage } from "@/lib/admin-api"
 import { canonical } from "@/lib/site-routes"
 import { ApiError } from "@/lib/api-client"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,10 +17,52 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Pencil, FileText, Plus, Copy, Check, ExternalLink, EyeOff } from "lucide-react"
+import { Pencil, FileText, Plus, Copy, Check, ExternalLink, Eye, EyeOff } from "lucide-react"
 
 function hasContent(p: AdminSitePage): boolean {
   return Boolean((p.contentUa + p.contentRu + p.contentEn).trim())
+}
+
+type Filter = "all" | "active" | "hidden" | "header" | "footer" | "mobile" | "quick"
+
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "Усі" },
+  { value: "active", label: "Активні" },
+  { value: "hidden", label: "Приховані" },
+  { value: "header", label: "У шапці" },
+  { value: "footer", label: "У футері" },
+  { value: "mobile", label: "У мобільному меню" },
+  { value: "quick", label: "У швидких посиланнях" },
+]
+
+function matchesFilter(p: AdminSitePage, f: Filter): boolean {
+  switch (f) {
+    case "active":
+      return p.isActive
+    case "hidden":
+      return !p.isActive
+    case "header":
+      return p.showInHeader
+    case "footer":
+      return p.showInFooter
+    case "mobile":
+      return p.showInMobileMenu
+    case "quick":
+      return p.showInQuickLinks
+    default:
+      return true
+  }
+}
+
+/** Small yes/no navigation cell. */
+function NavCell({ on }: { on: boolean }) {
+  return on ? (
+    <Check className="h-4 w-4 text-primary" aria-label="Так" />
+  ) : (
+    <span className="text-muted-foreground" aria-label="Ні">
+      —
+    </span>
+  )
 }
 
 export default function AdminPagesPage() {
@@ -31,9 +73,12 @@ export default function AdminPagesPage() {
   )
   const pages = data?.pages ?? []
 
+  const [filter, setFilter] = useState<Filter>("all")
   const [copied, setCopied] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  const visiblePages = useMemo(() => pages.filter((p) => matchesFilter(p, filter)), [pages, filter])
 
   async function copyUrl(slug: string) {
     try {
@@ -45,16 +90,23 @@ export default function AdminPagesPage() {
     }
   }
 
-  async function archive(page: AdminSitePage) {
-    const label = page.titleUa || page.slug
-    if (!window.confirm(`Приховати сторінку «${label}»? Її можна буде знову активувати в редакторі.`)) return
+  async function toggleActive(page: AdminSitePage) {
     setActionError(null)
     setBusy(page.slug)
     try {
-      await adminDeletePage(page.slug)
+      if (page.isActive) {
+        const label = page.titleUa || page.slug
+        if (!window.confirm(`Приховати сторінку «${label}»? Її можна буде знову активувати.`)) {
+          setBusy(null)
+          return
+        }
+        await adminDeletePage(page.slug)
+      } else {
+        await adminUpdatePage(page.slug, { isActive: true })
+      }
       await mutate()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Не вдалося приховати сторінку.")
+      setActionError(err instanceof ApiError ? err.message : "Не вдалося оновити сторінку.")
     } finally {
       setBusy(null)
     }
@@ -70,8 +122,8 @@ export default function AdminPagesPage() {
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Створюйте звичайні сторінки сайту (Оптовим покупцям, FAQ тощо) з власним URL, без коду.
-            Системні сторінки (Про бренд, Доставка…) редагуються тут само; якщо їх текст порожній,
-            на сайті показується вбудований варіант за замовчуванням.
+            Керуйте тим, де кожна сторінка з&apos;являється: у шапці, футері, мобільному меню чи
+            швидких посиланнях. Системні сторінки редагуються тут само.
           </p>
         </div>
         <Button asChild>
@@ -94,12 +146,30 @@ export default function AdminPagesPage() {
       ) : null}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="text-base">Усі сторінки</CardTitle>
+          <div className="flex flex-wrap gap-1.5">
+            {FILTERS.map((f) => (
+              <Button
+                key={f.value}
+                type="button"
+                size="sm"
+                variant={filter === f.value ? "default" : "outline"}
+                className={filter === f.value ? "" : "bg-transparent"}
+                onClick={() => setFilter(f.value)}
+              >
+                {f.label}
+              </Button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Завантаження…</p>
+          ) : visiblePages.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              Немає сторінок для цього фільтра.
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -107,14 +177,17 @@ export default function AdminPagesPage() {
                   <TableRow>
                     <TableHead>Назва</TableHead>
                     <TableHead>URL</TableHead>
-                    <TableHead>Навігація</TableHead>
-                    <TableHead>Контент</TableHead>
-                    <TableHead>Статус</TableHead>
+                    <TableHead className="text-center">Шапка</TableHead>
+                    <TableHead className="text-center">Футер</TableHead>
+                    <TableHead className="text-center">Моб.</TableHead>
+                    <TableHead className="text-center">Швидкі</TableHead>
+                    <TableHead className="text-center">Порядок</TableHead>
+                    <TableHead className="text-center">Статус</TableHead>
                     <TableHead className="text-right">Дії</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pages.map((page) => (
+                  {visiblePages.map((page) => (
                     <TableRow key={page.slug}>
                       <TableCell className="font-medium text-foreground">
                         <span className="flex items-center gap-2">
@@ -122,6 +195,11 @@ export default function AdminPagesPage() {
                           {page.isSystem ? (
                             <Badge variant="outline" className="text-xs">
                               Системна
+                            </Badge>
+                          ) : null}
+                          {!hasContent(page) ? (
+                            <Badge variant="secondary" className="text-xs">
+                              {page.isSystem ? "За замовч." : "Порожня"}
                             </Badge>
                           ) : null}
                         </span>
@@ -145,25 +223,30 @@ export default function AdminPagesPage() {
                           </Button>
                         </span>
                       </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {page.showInHeader ? <Badge variant="secondary">Шапка</Badge> : null}
-                          {page.showInFooter ? <Badge variant="secondary">Футер</Badge> : null}
-                          {!page.showInHeader && !page.showInFooter ? (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          ) : null}
-                        </div>
+                      <TableCell className="text-center">
+                        <span className="flex justify-center">
+                          <NavCell on={page.showInHeader} />
+                        </span>
                       </TableCell>
-                      <TableCell>
-                        {hasContent(page) ? (
-                          <Badge variant="default">Свій текст</Badge>
-                        ) : (
-                          <Badge variant="secondary">
-                            {page.isSystem ? "За замовчуванням" : "Порожня"}
-                          </Badge>
-                        )}
+                      <TableCell className="text-center">
+                        <span className="flex justify-center">
+                          <NavCell on={page.showInFooter} />
+                        </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="text-center">
+                        <span className="flex justify-center">
+                          <NavCell on={page.showInMobileMenu} />
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <span className="flex justify-center">
+                          <NavCell on={page.showInQuickLinks} />
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center text-sm text-muted-foreground">
+                        {page.sortOrder}
+                      </TableCell>
+                      <TableCell className="text-center">
                         <Badge variant={page.isActive ? "default" : "secondary"}>
                           {page.isActive ? "Активна" : "Прихована"}
                         </Badge>
@@ -186,18 +269,24 @@ export default function AdminPagesPage() {
                               <ExternalLink className="h-4 w-4" aria-hidden="true" />
                             </Link>
                           </Button>
-                          {page.isActive ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy === page.slug}
-                              onClick={() => archive(page)}
-                              aria-label={`Приховати ${page.titleUa || page.slug}`}
-                            >
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy === page.slug}
+                            onClick={() => toggleActive(page)}
+                            aria-label={
+                              page.isActive
+                                ? `Приховати ${page.titleUa || page.slug}`
+                                : `Показати ${page.titleUa || page.slug}`
+                            }
+                          >
+                            {page.isActive ? (
                               <EyeOff className="h-4 w-4" aria-hidden="true" />
-                            </Button>
-                          ) : null}
+                            ) : (
+                              <Eye className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>

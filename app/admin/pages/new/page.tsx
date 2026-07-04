@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { adminCreatePage } from "@/lib/admin-api"
 import { ApiError } from "@/lib/api-client"
-import { isReservedSlug, slugify } from "@/lib/reserved-routes"
+import { slugify, validateSlug } from "@/lib/reserved-routes"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -30,6 +30,13 @@ export default function NewPageRoute() {
     isActive: true,
     showInHeader: false,
     showInFooter: false,
+    showInMobileMenu: false,
+    showInQuickLinks: false,
+    headerGroup: "",
+    footerGroup: "",
+    navLabelUa: "",
+    navLabelRu: "",
+    navLabelEn: "",
     sortOrder: 0,
     coverImage: "",
     pageType: "DEFAULT",
@@ -48,8 +55,9 @@ export default function NewPageRoute() {
 
   // Auto-derive the slug from the UA title until the user edits it manually.
   const effectiveSlug = slugTouched ? slug : slugify(titleUa)
-  const slugReserved = useMemo(
-    () => effectiveSlug.length > 0 && isReservedSlug(effectiveSlug),
+  // Full validation message (required / reserved / invalid chars) for feedback.
+  const slugValidationError = useMemo(
+    () => (effectiveSlug.length > 0 ? validateSlug(effectiveSlug) : null),
     [effectiveSlug],
   )
 
@@ -60,7 +68,8 @@ export default function NewPageRoute() {
     const finalSlug = effectiveSlug.trim()
     if (!titleUa.trim()) return setError("Вкажіть заголовок українською.")
     if (!finalSlug) return setError("Вкажіть URL-слаг сторінки.")
-    if (slugReserved) return setError(`Слаг «/${finalSlug}» зарезервовано системним маршрутом.`)
+    const slugErr = validateSlug(finalSlug)
+    if (slugErr) return setError(slugErr)
 
     setSaving(true)
     try {
@@ -75,6 +84,13 @@ export default function NewPageRoute() {
         isActive: settings.isActive,
         showInHeader: settings.showInHeader,
         showInFooter: settings.showInFooter,
+        showInMobileMenu: settings.showInMobileMenu,
+        showInQuickLinks: settings.showInQuickLinks,
+        headerGroup: settings.headerGroup.trim() || null,
+        footerGroup: settings.footerGroup.trim() || null,
+        navLabelUa: settings.navLabelUa.trim() || null,
+        navLabelRu: settings.navLabelRu.trim() || null,
+        navLabelEn: settings.navLabelEn.trim() || null,
         sortOrder: settings.sortOrder,
         coverImage: settings.coverImage.trim() || null,
         pageType: settings.pageType,
@@ -147,13 +163,11 @@ export default function NewPageRoute() {
                   }}
                   placeholder="wholesale"
                   className="font-mono"
-                  aria-invalid={slugReserved}
+                  aria-invalid={Boolean(slugValidationError)}
                 />
               </div>
-              {slugReserved ? (
-                <p className="text-xs text-destructive">
-                  Цей слаг зарезервовано системою. Оберіть інший.
-                </p>
+              {slugValidationError ? (
+                <p className="text-xs text-destructive">{slugValidationError}</p>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   Сторінка буде доступна за адресою{" "}
@@ -185,12 +199,12 @@ export default function NewPageRoute() {
           </CardContent>
         </Card>
 
-        <PageSettingsFields value={settings} onChange={setSettings} />
+        <PageSettingsFields value={settings} onChange={setSettings} slug={effectiveSlug || undefined} />
 
         <SeoFields value={seo} onChange={setSeo} idPrefix="new-page-seo" />
 
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={saving || slugReserved}>
+          <Button type="submit" disabled={saving || Boolean(slugValidationError)}>
             <Save className="h-4 w-4" aria-hidden="true" />
             {saving ? "Створення…" : "Створити сторінку"}
           </Button>
