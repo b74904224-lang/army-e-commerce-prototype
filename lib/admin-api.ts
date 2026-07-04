@@ -8,6 +8,7 @@
 // "Admin access is not configured yet" state instead of calling anything.
 
 import { API_BASE_URL, isApiConfigured, ApiError } from "./api-client"
+import type { PageBlock } from "./page-blocks"
 
 export { isApiConfigured }
 
@@ -286,11 +287,15 @@ export interface AdminSitePage {
   sortOrder: number
   coverImage: string | null
   pageType: "DEFAULT" | "LANDING" | "INFO"
+  // CMS Phase 4: block builder + draft/publish lifecycle.
+  blocks: PageBlock[] | null
+  status: "DRAFT" | "PUBLISHED" | "ARCHIVED"
+  publishedAt: string | null
   /** True for built-in system pages (about, contacts, ...) — cannot be deleted. */
   isSystem: boolean
 }
 
-export type AdminSitePageInput = Partial<Omit<AdminSitePage, "slug" | "isSystem">>
+export type AdminSitePageInput = Partial<Omit<AdminSitePage, "slug" | "isSystem" | "publishedAt">>
 
 export interface AdminSiteSettings {
   phone: string
@@ -553,6 +558,22 @@ export async function adminDeletePage(slug: string, opts: { hard?: boolean } = {
   await adminRequest(`/api/admin/pages/${slug}${query}`, { method: "DELETE" })
 }
 
+/** CMS Phase 4 lifecycle shortcuts. */
+export async function adminPublishPage(slug: string): Promise<AdminSitePage> {
+  const data = await adminRequest<{ page: AdminSitePage }>(`/api/admin/pages/${slug}/publish`, { method: "POST" })
+  return data.page
+}
+
+export async function adminUnpublishPage(slug: string): Promise<AdminSitePage> {
+  const data = await adminRequest<{ page: AdminSitePage }>(`/api/admin/pages/${slug}/unpublish`, { method: "POST" })
+  return data.page
+}
+
+export async function adminArchivePage(slug: string): Promise<AdminSitePage> {
+  const data = await adminRequest<{ page: AdminSitePage }>(`/api/admin/pages/${slug}/archive`, { method: "POST" })
+  return data.page
+}
+
 /* ----------------------------- Settings ------------------------------ */
 
 export async function adminGetSettings(): Promise<AdminSiteSettings> {
@@ -648,6 +669,45 @@ export async function adminUploadProductImages(slug: string, files: File[]): Pro
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}/api/admin/uploads/product-images`, {
+      method: "POST",
+      headers,
+      body: form,
+    })
+  } catch (err) {
+    throw new ApiError(err instanceof Error ? err.message : "Network request failed", 0)
+  }
+
+  const isJson = response.headers.get("content-type")?.includes("application/json")
+  const payload = isJson ? await response.json().catch(() => null) : null
+  if (!response.ok) {
+    const message = (payload && (payload.message || payload.error)) || `Upload failed (${response.status})`
+    throw new ApiError(message, response.status)
+  }
+  return (payload?.files as UploadedImage[]) ?? []
+}
+
+/**
+ * Uploads CMS page images to the ADMIN-only /uploads/page-images endpoint.
+ * Stored SEPARATELY from product images (server/public/uploads/pages/…). Same
+ * safe multipart pipeline as product uploads.
+ */
+export async function adminUploadPageImages(slug: string, files: File[]): Promise<UploadedImage[]> {
+  if (!isApiConfigured) {
+    throw new ApiError("NEXT_PUBLIC_API_URL is not configured", 0)
+  }
+  if (files.length === 0) return []
+
+  const form = new FormData()
+  form.append("slug", slug || "misc")
+  for (const file of files) form.append("files", file)
+
+  const token = getAdminToken()
+  const headers: Record<string, string> = { Accept: "application/json" }
+  if (token) headers["Authorization"] = `Bearer ${token}`
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/admin/uploads/page-images`, {
       method: "POST",
       headers,
       body: form,

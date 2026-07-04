@@ -7,6 +7,7 @@
 
 import { API_BASE_URL, isApiConfigured } from "./api-client"
 import { isReservedSlug } from "./reserved-routes"
+import type { PageBlock } from "./page-blocks"
 
 export interface PublicPage {
   slug: string
@@ -28,6 +29,9 @@ export interface PublicPage {
   sortOrder: number
   coverImage: string | null
   pageType: "DEFAULT" | "LANDING" | "INFO"
+  blocks: PageBlock[] | null
+  status: "DRAFT" | "PUBLISHED" | "ARCHIVED"
+  publishedAt: string | null
   isSystem: boolean
 }
 
@@ -46,9 +50,13 @@ export async function fetchPublicPage(slug: string): Promise<PublicPage | null> 
     if (!res.ok) return null
     const data = (await res.json()) as { page?: PublicPage }
     const page = data?.page
+    // Defense in depth: the backend already hides inactive / non-published
+    // pages, but re-check here so a draft is never rendered publicly.
     if (!page || !page.isActive) return null
-    const hasContent = Boolean((page.contentUa + page.contentRu + page.contentEn).trim())
-    return hasContent ? page : null
+    if (page.status && page.status !== "PUBLISHED") return null
+    const hasText = Boolean((page.contentUa + page.contentRu + page.contentEn).trim())
+    const hasBlocks = Array.isArray(page.blocks) && page.blocks.some((b) => b && b.enabled)
+    return hasText || hasBlocks ? page : null
   } catch {
     return null
   }

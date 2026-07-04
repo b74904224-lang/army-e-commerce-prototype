@@ -216,10 +216,22 @@ model SitePage {
   sortOrder         Int      @default(0)
   coverImage        String?
   pageType          String   @default("DEFAULT") // DEFAULT | LANDING | INFO
+  // CMS Phase 4: block builder + draft/publish lifecycle.
+  // ADDITIVE + OPTIONAL: safe defaults keep existing rows behaving exactly as
+  // before. `blocks` is an ordered array of typed content blocks (see
+  // server/src/store/pages.ts). When empty/null the storefront falls back to
+  // the plain contentUa/Ru/En text. `status` gates public visibility:
+  // PUBLISHED shows the page, DRAFT/ARCHIVED hide it from visitors + navigation
+  // (admins can still edit + preview). Existing rows default to PUBLISHED so
+  // nothing is hidden by the migration.
+  blocks            Json?
+  status            String   @default("PUBLISHED") // DRAFT | PUBLISHED | ARCHIVED
+  publishedAt       DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@index([isActive])
+  @@index([status])
   @@map("site_pages")
 }
 

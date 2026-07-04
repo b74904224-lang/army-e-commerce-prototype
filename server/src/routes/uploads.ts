@@ -21,7 +21,7 @@ import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import rateLimit from "express-rate-limit"
 import { requireAdmin } from "../middleware/requireAdmin.js"
-import { PRODUCT_UPLOADS_DIR, safeSlugFolder } from "../lib/uploads.js"
+import { PRODUCT_UPLOADS_DIR, PAGE_UPLOADS_DIR, safeSlugFolder } from "../lib/uploads.js"
 
 export const uploadsRouter = Router()
 
@@ -138,6 +138,95 @@ uploadsRouter.post(
 
         uploaded.push({
           url: `${base}/uploads/products/${slugFolder}/${filename}`,
+          name: file.originalname,
+        })
+      }
+
+      res.status(201).json({ success: true, files: uploaded })
+    })
+  },
+)
+
+// POST /api/admin/uploads/page-images
+// multipart/form-data: files[] (one or more), slug (text, optional).
+//
+// Identical safe pipeline as product-images (admin-only, image types only,
+// size/count caps, generated filenames, WebP conversion with graceful sharp
+// fallback) but stores under server/public/uploads/pages/{slug}/… served at
+// /uploads/pages/{slug}/…. This keeps CMS page images fully separate from
+// product photos — product upload logic above is left untouched.
+uploadsRouter.post(
+  "/page-images",
+  requireAdmin,
+  uploadLimiter,
+  (req: Request, res: Response) => {
+    upload.array("files", MAX_FILES)(req, res, async (err: unknown) => {
+      if (err) {
+        if (err instanceof MulterError) {
+          if (err.code === "LIMIT_FILE_SIZE") {
+            return res.status(413).json({ success: false, message: "Файл завеликий (максимум 10 МБ)." })
+          }
+          if ((err.code as string) === "LT_UNSUPPORTED_TYPE") {
+            return res
+              .status(415)
+              .json({ success: false, message: "Дозволені лише зображення JPG, PNG або WEBP." })
+          }
+          return res.status(400).json({ success: false, message: `Помилка завантаження: ${err.message}` })
+        }
+        return res.status(400).json({ success: false, message: "Не вдалося обробити завантаження." })
+      }
+
+      const files = (req.files as Express.Multer.File[] | undefined) ?? []
+      if (files.length === 0) {
+        return res.status(400).json({ success: false, message: "Не вибрано жодного файлу." })
+      }
+
+      const slugFolder = safeSlugFolder((req.body as { slug?: string })?.slug)
+      const destDir = path.join(PAGE_UPLOADS_DIR, slugFolder)
+      try {
+        await mkdir(destDir, { recursive: true })
+      } catch {
+        return res.status(500).json({ success: false, message: "Не вдалося створити теку для фото." })
+      }
+
+      let sharp: typeof import("sharp").default | null = null
+      try {
+        sharp = (await import("sharp")).default
+      } catch {
+        sharp = null
+      }
+
+      const base = publicBaseUrl(req)
+      const uploaded: { url: string; name: string }[] = []
+
+      for (const file of files) {
+        const id = randomUUID()
+        let filename = `${id}.webp`
+        let outputBuffer = file.buffer
+
+        if (sharp) {
+          try {
+            outputBuffer = await sharp(file.buffer)
+              .rotate()
+              .resize({ width: 2000, withoutEnlargement: true })
+              .webp({ quality: 82 })
+              .toBuffer()
+          } catch {
+            filename = `${id}.${ALLOWED_MIME[file.mimetype] ?? "img"}`
+            outputBuffer = file.buffer
+          }
+        } else {
+          filename = `${id}.${ALLOWED_MIME[file.mimetype] ?? "img"}`
+        }
+
+        try {
+          await writeFile(path.join(destDir, filename), outputBuffer)
+        } catch {
+          return res.status(500).json({ success: false, message: "Не вдалося зберегти файл." })
+        }
+
+        uploaded.push({
+          url: `${base}/uploads/pages/${slugFolder}/${filename}`,
           name: file.originalname,
         })
       }

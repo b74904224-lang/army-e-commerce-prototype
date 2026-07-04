@@ -23,6 +23,12 @@ function hasContent(p: AdminSitePage): boolean {
   return Boolean((p.contentUa + p.contentRu + p.contentEn).trim())
 }
 
+const PUBLISH_STATUS: Record<AdminSitePage["status"], { label: string; variant: "default" | "secondary" | "outline" }> = {
+  PUBLISHED: { label: "Опубліковано", variant: "default" },
+  DRAFT: { label: "Чернетка", variant: "secondary" },
+  ARCHIVED: { label: "В архіві", variant: "outline" },
+}
+
 type Filter = "all" | "active" | "hidden" | "header" | "footer" | "mobile" | "quick"
 
 const FILTERS: { value: Filter; label: string }[] = [
@@ -247,9 +253,14 @@ export default function AdminPagesPage() {
                         {page.sortOrder}
                       </TableCell>
                       <TableCell className="text-center">
-                        <Badge variant={page.isActive ? "default" : "secondary"}>
-                          {page.isActive ? "Активна" : "Прихована"}
-                        </Badge>
+                        <span className="flex flex-col items-center gap-1">
+                          <Badge variant={PUBLISH_STATUS[page.status].variant}>
+                            {PUBLISH_STATUS[page.status].label}
+                          </Badge>
+                          <Badge variant={page.isActive ? "outline" : "secondary"} className="text-xs">
+                            {page.isActive ? "Активна" : "Прихована"}
+                          </Badge>
+                        </span>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-1">
