@@ -3,6 +3,7 @@
 import { motion } from "framer-motion"
 import { useStore, type Product } from "@/lib/store-context"
 import { useProducts } from "@/lib/use-products"
+import { useHomepage, pickLang } from "@/lib/use-homepage"
 import { formatPrice } from "@/lib/catalog"
 import { routes } from "@/lib/site-routes"
 import Link from "next/link"
@@ -39,13 +40,35 @@ interface ProductsGridProps {
 export function ProductsGrid({ type }: ProductsGridProps) {
   const { language, addToCart } = useStore()
   const { products } = useProducts()
+  const { homepage } = useHomepage()
   const t = translations[language]
 
-  const filteredProducts = type === "new"
-    ? products
-        .filter((p) => p.isNew)
-        .sort((a, b) => (a.newSortOrder ?? 0) - (b.newSortOrder ?? 0))
-    : products.slice(0, 4)
+  // New-arrivals block presentation settings (title/subtitle/count/visibility)
+  // are manager-editable; the actual isNew products stay in /admin/new-arrivals.
+  const naConfig = type === "new" ? homepage.newArrivals : null
+  const naLimitRaw = naConfig?.data?.limit
+  const naLimit =
+    typeof naLimitRaw === "number" && Number.isFinite(naLimitRaw) && naLimitRaw > 0
+      ? Math.floor(naLimitRaw)
+      : null
+
+  let filteredProducts =
+    type === "new"
+      ? products
+          .filter((p) => p.isNew)
+          .sort((a, b) => (a.newSortOrder ?? 0) - (b.newSortOrder ?? 0))
+      : products.slice(0, 4)
+  if (type === "new" && naLimit) filteredProducts = filteredProducts.slice(0, naLimit)
+
+  // Section heading + optional subtitle (DB overrides fall back to static copy).
+  const heading =
+    type === "new"
+      ? pickLang(naConfig, "title", language) || t.newArrivals
+      : t.popularProducts
+  const subtitle = type === "new" ? pickLang(naConfig, "content", language) : ""
+
+  // Manager explicitly hid the new-arrivals block.
+  if (type === "new" && naConfig && !naConfig.isActive) return null
 
   const getName = (product: Product) => {
     switch (language) {
@@ -63,10 +86,23 @@ export function ProductsGrid({ type }: ProductsGridProps) {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6 }}
-          className="text-2xl sm:text-3xl font-bold text-foreground text-center mb-10 sm:mb-12"
+          className="text-2xl sm:text-3xl font-bold text-foreground text-center mb-3"
         >
-          {type === "new" ? t.newArrivals : t.popularProducts}
+          {heading}
         </motion.h2>
+        {subtitle ? (
+          <motion.p
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="text-base text-muted-foreground text-center max-w-2xl mx-auto mb-10 sm:mb-12"
+          >
+            {subtitle}
+          </motion.p>
+        ) : (
+          <div className="mb-10 sm:mb-12" />
+        )}
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {filteredProducts.map((product, index) => (

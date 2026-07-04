@@ -5,6 +5,7 @@ import { AboutPreview } from "@/components/about-preview"
 import { CategoryGrid } from "@/components/category-grid"
 import { BenefitsSection } from "@/components/benefits-section"
 import { AtmosphereSection } from "@/components/atmosphere-section"
+import { HomepageBlocks } from "@/components/homepage-blocks"
 import { canonical } from "@/lib/site-routes"
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default function HomePage() {
       <AboutPreview />
       <CategoryGrid />
       <BenefitsSection />
+      <HomepageBlocks />
       <ProductsGrid type="popular" />
       <AtmosphereSection />
     </>
