@@ -35,6 +35,13 @@ export const PRODUCT_UPLOADS_DIR = path.join(UPLOADS_DIR, "products")
 export const PAGE_UPLOADS_DIR = path.join(UPLOADS_DIR, "pages")
 
 /**
+ * Absolute path to CMS Media Library uploads (server/public/uploads/media).
+ * INTENTIONALLY separate from product + page uploads. Nothing here ever touches
+ * public/images/products-real or the product upload folder.
+ */
+export const MEDIA_UPLOADS_DIR = path.join(UPLOADS_DIR, "media")
+
+/**
  * Sanitizes a product slug into a safe folder name. Prevents path traversal by
  * stripping anything outside [a-z0-9-_]. Falls back to "misc" when empty.
  */
