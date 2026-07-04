@@ -17,7 +17,8 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:studio": "prisma studio",
-    "repair:product-media": "tsx scripts/repair-product-media.ts"
+    "repair:product-media": "tsx scripts/repair-product-media.ts",
+    "test:repair": "tsx scripts/repair-product-media.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
