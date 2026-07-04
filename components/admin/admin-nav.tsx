@@ -14,6 +14,7 @@ import {
   LogOut,
   Sparkles,
   FileText,
+  Home,
   Settings,
 } from "lucide-react"
 
@@ -23,6 +24,7 @@ const LINKS = [
   { href: "/admin/new-arrivals", label: "Новинки", icon: Sparkles },
   { href: "/admin/categories", label: "Категорії", icon: FolderTree },
   { href: "/admin/orders", label: "Замовлення", icon: ShoppingCart },
+  { href: "/admin/homepage", label: "Головна", icon: Home },
   { href: "/admin/pages", label: "Сторінки", icon: FileText },
   { href: "/admin/users", label: "Користувачі", icon: Users },
   { href: "/admin/settings", label: "Налаштування", icon: Settings },
