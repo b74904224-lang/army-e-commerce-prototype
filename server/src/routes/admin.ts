@@ -738,6 +738,11 @@ const pageUpsertSchema = z.object({
   sortOrder: z.number().int().optional(),
   coverImage: z.string().trim().max(500).nullish(),
   pageType: z.enum(["DEFAULT", "LANDING", "INFO"]).optional(),
+  // CMS Phase 4. Blocks are accepted loosely here and hard-sanitized in
+  // upsertPage via sanitizeBlocks(), which drops unknown types/fields and caps
+  // sizes — so the DB only ever stores a safe, well-formed block array.
+  blocks: z.array(z.record(z.unknown())).max(100).nullish(),
+  status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
 })
 
 // GET /api/admin/pages — every editable page (merged canonical set + DB rows).
@@ -762,8 +767,18 @@ adminRouter.get("/pages/:slug", requireAdmin, async (req, res) => {
 
 // Upsert helper shared by PATCH (existing) and POST (create-or-update).
 async function upsertPage(slug: string, body: z.infer<typeof pageUpsertSchema>, adminSub?: string) {
-  const { PAGE_DEFINITIONS } = await import("../store/pages.js")
+  const { PAGE_DEFINITIONS, sanitizeBlocks } = await import("../store/pages.js")
   const def = PAGE_DEFINITIONS.find((p) => p.slug === slug)
+
+  // Normalize blocks once (safe, well-typed array or null) so create + update
+  // both persist identical, sanitized JSON.
+  const blocksProvided = body.blocks !== undefined
+  const sanitizedBlocks = blocksProvided ? sanitizeBlocks(body.blocks) : undefined
+
+  // publishedAt bookkeeping: stamp the first time a page becomes PUBLISHED.
+  const statusProvided = body.status !== undefined
+  const nowIfPublishing = body.status === "PUBLISHED" ? new Date() : null
+
   const result = await tryDb(
     (d) =>
       d.sitePage.upsert({
@@ -795,6 +810,9 @@ async function upsertPage(slug: string, body: z.infer<typeof pageUpsertSchema>, 
           sortOrder: body.sortOrder ?? 0,
           coverImage: body.coverImage ?? null,
           pageType: body.pageType ?? "DEFAULT",
+          blocks: (sanitizedBlocks ?? undefined) as unknown as Prisma.InputJsonValue | undefined,
+          status: body.status ?? "PUBLISHED",
+          publishedAt: (body.status ?? "PUBLISHED") === "PUBLISHED" ? new Date() : null,
         },
         update: {
           ...(body.titleUa !== undefined ? { titleUa: body.titleUa } : {}),
@@ -822,6 +840,11 @@ async function upsertPage(slug: string, body: z.infer<typeof pageUpsertSchema>, 
           ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
           ...(body.coverImage !== undefined ? { coverImage: body.coverImage ?? null } : {}),
           ...(body.pageType !== undefined ? { pageType: body.pageType } : {}),
+          // Empty/cleared blocks persist as [] so the page falls back to text.
+          ...(blocksProvided ? { blocks: (sanitizedBlocks ?? []) as unknown as Prisma.InputJsonValue } : {}),
+          ...(statusProvided ? { status: body.status } : {}),
+          // Only (re)stamp publishedAt when transitioning TO published.
+          ...(statusProvided && nowIfPublishing ? { publishedAt: nowIfPublishing } : {}),
         },
       }),
     "admin.pages.upsert",
@@ -888,6 +911,38 @@ adminRouter.delete("/pages/:slug", requireAdmin, async (req, res) => {
   if (!result.ok) return dbUnavailable(res)
   await logAction(req.admin!.sub, "archive", "page", slug)
   res.json({ success: true, mode: "soft", page: result.value })
+})
+
+// CMS Phase 4 lifecycle shortcuts. Each is a thin wrapper over upsertPage so the
+// publishedAt bookkeeping + admin logging stay in one place.
+//   POST /api/admin/pages/:slug/publish    -> status PUBLISHED + isActive true
+//   POST /api/admin/pages/:slug/unpublish  -> status DRAFT (hidden from public)
+//   POST /api/admin/pages/:slug/archive    -> status ARCHIVED + isActive false
+adminRouter.post("/pages/:slug/publish", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await upsertPage(req.params.slug, { status: "PUBLISHED", isActive: true }, req.admin!.sub)
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "publish", "page", req.params.slug)
+  res.json({ page: result.value })
+})
+
+adminRouter.post("/pages/:slug/unpublish", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await upsertPage(req.params.slug, { status: "DRAFT" }, req.admin!.sub)
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "unpublish", "page", req.params.slug)
+  res.json({ page: result.value })
+})
+
+adminRouter.post("/pages/:slug/archive", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await upsertPage(req.params.slug, { status: "ARCHIVED", isActive: false }, req.admin!.sub)
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "archive", "page", req.params.slug)
+  res.json({ page: result.value })
 })
 
 /* ----------------------------- Settings ------------------------------ */
