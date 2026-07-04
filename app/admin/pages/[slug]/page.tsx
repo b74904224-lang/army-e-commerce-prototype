@@ -32,6 +32,13 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
     isActive: true,
     showInHeader: false,
     showInFooter: false,
+    showInMobileMenu: false,
+    showInQuickLinks: false,
+    headerGroup: "",
+    footerGroup: "",
+    navLabelUa: "",
+    navLabelRu: "",
+    navLabelEn: "",
     sortOrder: 0,
     coverImage: "",
     pageType: "DEFAULT",
@@ -69,6 +76,13 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
           isActive: p.isActive,
           showInHeader: p.showInHeader,
           showInFooter: p.showInFooter,
+          showInMobileMenu: p.showInMobileMenu,
+          showInQuickLinks: p.showInQuickLinks,
+          headerGroup: p.headerGroup ?? "",
+          footerGroup: p.footerGroup ?? "",
+          navLabelUa: p.navLabelUa ?? "",
+          navLabelRu: p.navLabelRu ?? "",
+          navLabelEn: p.navLabelEn ?? "",
           sortOrder: p.sortOrder,
           coverImage: p.coverImage ?? "",
           pageType: p.pageType,
@@ -104,6 +118,13 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
         isActive: settings.isActive,
         showInHeader: settings.showInHeader,
         showInFooter: settings.showInFooter,
+        showInMobileMenu: settings.showInMobileMenu,
+        showInQuickLinks: settings.showInQuickLinks,
+        headerGroup: settings.headerGroup.trim() || null,
+        footerGroup: settings.footerGroup.trim() || null,
+        navLabelUa: settings.navLabelUa.trim() || null,
+        navLabelRu: settings.navLabelRu.trim() || null,
+        navLabelEn: settings.navLabelEn.trim() || null,
         sortOrder: settings.sortOrder,
         coverImage: settings.coverImage.trim() || null,
         pageType: settings.pageType,
@@ -220,7 +241,7 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
             </CardContent>
           </Card>
 
-          <PageSettingsFields value={settings} onChange={setSettings} />
+          <PageSettingsFields value={settings} onChange={setSettings} slug={slug} />
 
           <SeoFields value={seo} onChange={setSeo} idPrefix="page-seo" />
 

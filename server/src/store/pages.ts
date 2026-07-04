@@ -31,6 +31,13 @@ export interface SitePageContent {
   isActive: boolean
   showInHeader: boolean
   showInFooter: boolean
+  showInMobileMenu: boolean
+  showInQuickLinks: boolean
+  headerGroup: string | null
+  footerGroup: string | null
+  navLabelUa: string | null
+  navLabelRu: string | null
+  navLabelEn: string | null
   sortOrder: number
   coverImage: string | null
   pageType: PageType
@@ -56,6 +63,13 @@ interface PageRow {
   isActive: boolean
   showInHeader: boolean
   showInFooter: boolean
+  showInMobileMenu: boolean
+  showInQuickLinks: boolean
+  headerGroup: string | null
+  footerGroup: string | null
+  navLabelUa: string | null
+  navLabelRu: string | null
+  navLabelEn: string | null
   sortOrder: number
   coverImage: string | null
   pageType: string
@@ -138,6 +152,13 @@ function emptyPage(def: { slug: string; titleUa: string; titleRu: string; titleE
     isActive: true,
     showInHeader: false,
     showInFooter: false,
+    showInMobileMenu: false,
+    showInQuickLinks: false,
+    headerGroup: null,
+    footerGroup: null,
+    navLabelUa: null,
+    navLabelRu: null,
+    navLabelEn: null,
     sortOrder: 0,
     coverImage: null,
     pageType: "DEFAULT",
@@ -163,6 +184,13 @@ function rowToContent(row: PageRow): SitePageContent {
     isActive: row.isActive,
     showInHeader: row.showInHeader,
     showInFooter: row.showInFooter,
+    showInMobileMenu: row.showInMobileMenu,
+    showInQuickLinks: row.showInQuickLinks,
+    headerGroup: row.headerGroup,
+    footerGroup: row.footerGroup,
+    navLabelUa: row.navLabelUa,
+    navLabelRu: row.navLabelRu,
+    navLabelEn: row.navLabelEn,
     sortOrder: row.sortOrder,
     coverImage: row.coverImage,
     pageType: toPageType(row.pageType),
@@ -220,21 +248,37 @@ export interface NavPage {
   titleUa: string
   titleRu: string
   titleEn: string
+  navLabelUa: string | null
+  navLabelRu: string | null
+  navLabelEn: string | null
   showInHeader: boolean
   showInFooter: boolean
+  showInMobileMenu: boolean
+  showInQuickLinks: boolean
+  headerGroup: string | null
+  footerGroup: string | null
   sortOrder: number
 }
 
 /**
- * Public navigation pages: active DB rows flagged for the header and/or footer,
- * in display order. Returns [] when the DB is unavailable so the storefront's
- * static navigation keeps working.
+ * Public navigation pages: active DB rows flagged for ANY navigation surface
+ * (header, footer, mobile menu, or quick links), in display order. Each surface
+ * filters this list by its own flag on the client. Returns [] when the DB is
+ * unavailable so the storefront's static navigation keeps working.
  */
 export async function getNavPages(): Promise<NavPage[]> {
   const rows = await withDb<PageRow[] | null>(
     async (db) =>
       (await db.sitePage.findMany({
-        where: { isActive: true, OR: [{ showInHeader: true }, { showInFooter: true }] },
+        where: {
+          isActive: true,
+          OR: [
+            { showInHeader: true },
+            { showInFooter: true },
+            { showInMobileMenu: true },
+            { showInQuickLinks: true },
+          ],
+        },
       })) as unknown as PageRow[],
     null,
     "pages.nav",
@@ -245,8 +289,15 @@ export async function getNavPages(): Promise<NavPage[]> {
       titleUa: r.titleUa,
       titleRu: r.titleRu,
       titleEn: r.titleEn,
+      navLabelUa: r.navLabelUa,
+      navLabelRu: r.navLabelRu,
+      navLabelEn: r.navLabelEn,
       showInHeader: r.showInHeader,
       showInFooter: r.showInFooter,
+      showInMobileMenu: r.showInMobileMenu,
+      showInQuickLinks: r.showInQuickLinks,
+      headerGroup: r.headerGroup,
+      footerGroup: r.footerGroup,
       sortOrder: r.sortOrder,
     }))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.titleUa.localeCompare(b.titleUa))

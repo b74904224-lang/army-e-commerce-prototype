@@ -276,6 +276,13 @@ export interface AdminSitePage {
   isActive: boolean
   showInHeader: boolean
   showInFooter: boolean
+  showInMobileMenu: boolean
+  showInQuickLinks: boolean
+  headerGroup: string | null
+  footerGroup: string | null
+  navLabelUa: string | null
+  navLabelRu: string | null
+  navLabelEn: string | null
   sortOrder: number
   coverImage: string | null
   pageType: "DEFAULT" | "LANDING" | "INFO"

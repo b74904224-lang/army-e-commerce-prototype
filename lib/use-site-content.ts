@@ -33,14 +33,21 @@ export interface SitePageContent {
   isSystem?: boolean
 }
 
-/** A page surfaced in the header/footer navigation. */
+/** A page surfaced in the header/footer/mobile/quick-link navigation. */
 export interface NavPage {
   slug: string
   titleUa: string
   titleRu: string
   titleEn: string
+  navLabelUa: string | null
+  navLabelRu: string | null
+  navLabelEn: string | null
   showInHeader: boolean
   showInFooter: boolean
+  showInMobileMenu: boolean
+  showInQuickLinks: boolean
+  headerGroup: string | null
+  footerGroup: string | null
   sortOrder: number
 }
 
