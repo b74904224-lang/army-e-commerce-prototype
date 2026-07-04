@@ -119,17 +119,38 @@ catalog (no database needed). It fails fast if any canonical image is missing on
 disk, or if the field mattress / field seats reference a photo from another
 product's folder — the exact class of bug that causes mixed galleries.
 
-The repair script is intentionally minimal. It only ever writes:
+The repair script is intentionally minimal and **non-destructive**. It only ever
+writes:
 
-- `mainImage`, `images`, `variantImages` — always, when they differ from the
-  canonical catalog.
-- `titleUa` / `titleRu` / `titleEn` — **only** when the value stored in the DB
-  is byte-corrupted (contains the `�` U+FFFD replacement character). A clean,
-  admin-edited title is never overwritten.
+- `variantImages` — **only** when the canonical value is non-empty and differs.
+  It **never** replaces a non-empty DB value with `{}`, and it never overwrites
+  a value that contains admin-uploaded images. When canonical is empty but the
+  DB value is non-empty it prints
+  `SKIP variantImages: existing DB value is non-empty and canonical is empty`
+  and leaves the row untouched.
+- `images` — only when the canonical gallery is non-empty and the DB gallery has
+  no admin uploads.
+- `mainImage` — only when the canonical value is non-empty and the DB value is
+  not an admin upload.
+- `titleUa` / `titleRu` / `titleEn` — **only** when the DB value is byte-corrupted
+  (contains the `�` U+FFFD replacement character). A clean, admin-edited title is
+  never overwritten.
 
-It never touches `descriptionUa/Ru/En`, `specs`, `variantOptions`, prices,
-categories, `isActive`/sort order, SEO meta, orders, users, pages, or settings,
-and it never creates or deletes products.
+Admin-uploaded images (`https://api.armytak.com/uploads/products/...`) are always
+preserved. It never touches `descriptionUa/Ru/En`, `specs`, `variantOptions`,
+prices, `priceMode`, categories, subcategory, `isActive`/sort order, SEO meta,
+orders, users, pages, or settings, and it never creates or deletes products.
+
+**Safety abort:** all changes are planned first; if any would empty out
+`variantImages`, leave a `/images/products/*` placeholder, pull a photo from
+another product's folder, or point at a missing local file, the whole run aborts
+with a non-zero exit and writes nothing (no partial updates).
+
+The planner logic is covered by tests (no DB needed):
+
+```bash
+cd server && pnpm test:repair
+```
 
 ## Production notes / next steps
 

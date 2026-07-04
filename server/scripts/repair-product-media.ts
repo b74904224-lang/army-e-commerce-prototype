@@ -25,17 +25,28 @@
 //   * Connects through DATABASE_URL (standard Prisma client).
 //   * Matches existing rows BY SLUG only. Never creates or deletes products.
 //   * Only ever writes these fields:
-//         mainImage, images, variantImages   (always, when they differ)
-//         titleUa/titleRu/titleEn            (ONLY when the current DB value
-//                                             contains the "�" U+FFFD char)
+//         mainImage        (only when local AND canonical is non-empty)
+//         images           (only when canonical is non-empty AND the DB gallery
+//                           has no admin uploads)
+//         variantImages    (ONLY when canonical is non-empty; never replaced
+//                           with {}; never overwritten if the DB value has
+//                           admin uploads)
+//         titleUa/Ru/En    (ONLY when the current DB value contains "�" U+FFFD)
+//   * NEVER erases variantImages: a non-empty DB value is preserved and the
+//     script prints "SKIP variantImages: existing DB value is non-empty and
+//     canonical is empty".
+//   * NEVER deletes admin-uploaded images (https://api.armytak.com/uploads/...).
 //   * NEVER touches: descriptionUa/Ru/En, specs, variantOptions, price,
 //     priceMode, currency, category, subcategory, isActive, sortOrder, isNew,
 //     newSortOrder, SEO meta, orders, users, categories, pages, settings.
+//   * Plans all writes first; if ANY safety assertion fails the whole run aborts
+//     with a non-zero exit and writes NOTHING (no partial updates).
 //   * Dry-run by default. Writes only with the explicit --apply flag.
 
 import "dotenv/config"
 import { existsSync } from "node:fs"
 import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 import { PrismaClient } from "@prisma/client"
 import { products } from "../src/data/products.js"
 
@@ -121,6 +132,54 @@ const REPLACEMENT_CHAR = "\uFFFD"
 const isCorrupted = (value: unknown): boolean =>
   typeof value === "string" && value.includes(REPLACEMENT_CHAR)
 
+/**
+ * Admin-uploaded images live at this remote host. They are curated in the admin
+ * panel and MUST be preserved — the repair must never delete or overwrite them.
+ */
+const ADMIN_UPLOAD_PREFIX = "https://api.armytak.com/uploads/products/"
+const isAdminUpload = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith(ADMIN_UPLOAD_PREFIX)
+
+/** Legacy placeholder path that must never remain in repaired media. */
+const isPlaceholder = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith("/images/products/")
+
+/** Collect every string path inside an images array or a variantImages map. */
+function collectPaths(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === "string")
+  if (value && typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).flatMap(collectPaths)
+  }
+  if (typeof value === "string") return [value]
+  return []
+}
+
+/** True if any path in the value is an admin-uploaded remote image. */
+const containsAdminUpload = (value: unknown): boolean => collectPaths(value).some(isAdminUpload)
+
+/** True if the variantImages value has at least one image entry. */
+function isNonEmptyVariantImages(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false
+  return Object.values(value as Record<string, unknown>).some(
+    (arr) => Array.isArray(arr) && arr.length > 0,
+  )
+}
+
+/** A field that was intentionally NOT changed, with the reason why. */
+interface FieldSkip {
+  field: string
+  reason: string
+}
+
+/**
+ * Abort the ENTIRE run with a non-zero exit and no writes. Because all changes
+ * are planned first and only applied after every product passes validation, a
+ * fatal here guarantees the database is never partially modified.
+ */
+function fatal(message: string): never {
+  throw new Error(`SAFETY ABORT — ${message}`)
+}
+
 /** Stable stringify for comparing JSON columns regardless of key order. */
 function stable(value: unknown): string {
   const seen = new WeakSet()
@@ -151,6 +210,133 @@ interface FieldChange {
   to: unknown
 }
 
+/** The minimal shape of a DB row the planner needs. */
+export interface ExistingRow {
+  mainImage: unknown
+  images: unknown
+  variantImages: unknown
+  titleUa: unknown
+  titleRu: unknown
+  titleEn: unknown
+}
+
+/** The minimal shape of a canonical catalog product the planner needs. */
+export interface CanonicalProduct {
+  slug: string
+  name: string
+  nameUa: string
+  nameRu: string
+  images?: string[]
+  variantImages?: Record<string, string[]>
+}
+
+/**
+ * PURE decision function (no DB, no I/O) that determines what a single product
+ * row should have repaired. Exported so it can be unit-tested against the exact
+ * production values that previously triggered the destructive `variantImages ->
+ * {}` bug. Returns the concrete field changes plus the fields that were
+ * intentionally left alone (with reasons).
+ */
+export function planProductMediaRepair(
+  existing: ExistingRow,
+  p: CanonicalProduct,
+): { changes: FieldChange[]; skips: FieldSkip[] } {
+  const canonicalMainImage = p.images?.[0] ?? null
+  const canonicalImages = p.images ?? []
+  const canonicalVariantImages = p.variantImages ?? {}
+
+  const changes: FieldChange[] = []
+  const skips: FieldSkip[] = []
+
+  // --- mainImage --- preserve admin uploads; only repair local ones.
+  if (existing.mainImage === canonicalMainImage) {
+    // already correct
+  } else if (isAdminUpload(existing.mainImage)) {
+    skips.push({ field: "mainImage", reason: "existing DB value is an admin-uploaded image" })
+  } else if (!canonicalMainImage) {
+    skips.push({ field: "mainImage", reason: "canonical value is empty" })
+  } else {
+    changes.push({ field: "mainImage", from: existing.mainImage, to: canonicalMainImage })
+  }
+
+  // --- images --- never drop admin uploads, never empty out a gallery.
+  if (jsonEqual(existing.images, canonicalImages)) {
+    // already correct
+  } else if (containsAdminUpload(existing.images)) {
+    skips.push({ field: "images", reason: "existing DB gallery contains admin-uploaded image(s)" })
+  } else if (canonicalImages.length === 0) {
+    skips.push({ field: "images", reason: "canonical gallery is empty" })
+  } else {
+    changes.push({ field: "images", from: existing.images, to: canonicalImages })
+  }
+
+  // --- variantImages (the critical fix) ---
+  //  * Never replace a non-empty DB value with {} (canonical empty).
+  //  * Never overwrite admin-uploaded variant images.
+  //  * Only write canonical when it is non-empty AND differs.
+  if (jsonEqual(existing.variantImages, canonicalVariantImages)) {
+    // already correct
+  } else if (!isNonEmptyVariantImages(canonicalVariantImages)) {
+    if (isNonEmptyVariantImages(existing.variantImages)) {
+      skips.push({
+        field: "variantImages",
+        reason: "existing DB value is non-empty and canonical is empty",
+      })
+    }
+    // else: both empty → nothing to do
+  } else if (containsAdminUpload(existing.variantImages)) {
+    skips.push({ field: "variantImages", reason: "existing DB value contains admin-uploaded image(s)" })
+  } else {
+    changes.push({
+      field: "variantImages",
+      from: existing.variantImages,
+      to: canonicalVariantImages,
+    })
+  }
+
+  // --- Titles: repaired ONLY when the stored value is corrupted with "�" ---
+  if (isCorrupted(existing.titleUa)) changes.push({ field: "titleUa", from: existing.titleUa, to: p.nameUa })
+  if (isCorrupted(existing.titleRu)) changes.push({ field: "titleRu", from: existing.titleRu, to: p.nameRu })
+  if (isCorrupted(existing.titleEn)) changes.push({ field: "titleEn", from: existing.titleEn, to: p.name })
+
+  return { changes, skips }
+}
+
+/**
+ * Safety assertions (rule 8). Throws (aborting the whole run, no writes) if any
+ * proposed change is unsafe. Pure except for on-disk file existence checks.
+ */
+export function assertChangesSafe(slug: string, changes: FieldChange[]): void {
+  for (const c of changes) {
+    if (c.field === "variantImages") {
+      if (isNonEmptyVariantImages(c.from) && !isNonEmptyVariantImages(c.to)) {
+        fatal(`${slug}: refusing to replace non-empty variantImages with an empty value.`)
+      }
+    }
+    if (c.field === "images" || c.field === "variantImages") {
+      const expectedFolder = SINGLE_FOLDER_PRODUCTS[slug]
+      for (const path of collectPaths(c.to)) {
+        if (isAdminUpload(path)) continue // remote uploads are allowed as-is
+        if (isPlaceholder(path)) {
+          fatal(`${slug}: repaired ${c.field} still contains a placeholder path: ${path}`)
+        }
+        if (!existsSync(resolve(PUBLIC_DIR, `.${path}`))) {
+          fatal(`${slug}: repaired ${c.field} points to a missing file: ${path}`)
+        }
+        if (expectedFolder && !path.startsWith(expectedFolder)) {
+          fatal(`${slug}: repaired ${c.field} pulls a photo from another product folder: ${path}`)
+        }
+      }
+    }
+    if (c.field === "mainImage" && typeof c.to === "string") {
+      if (isPlaceholder(c.to)) fatal(`${slug}: repaired mainImage is a placeholder path: ${c.to}`)
+      if (!isAdminUpload(c.to) && !existsSync(resolve(PUBLIC_DIR, `.${c.to}`))) {
+        fatal(`${slug}: repaired mainImage points to a missing file: ${c.to}`)
+      }
+    }
+  }
+}
+
 async function main() {
   console.log(
     `[repair] Mode: ${APPLY ? "APPLY (writing changes)" : "DRY-RUN (no writes — pass --apply to persist)"}`,
@@ -169,6 +355,10 @@ async function main() {
   let unchanged = 0
   let missing = 0
 
+  // Planned writes are collected here and only executed AFTER every product has
+  // passed validation, so a safety abort can never leave the DB half-updated.
+  const plannedWrites: { slug: string; data: Record<string, unknown> }[] = []
+
   for (const p of products) {
     if (ONLY_SLUGS && !ONLY_SLUGS.has(p.slug)) continue
 
@@ -180,63 +370,48 @@ async function main() {
       continue
     }
 
-    // Canonical media values from the hand-curated file catalog.
-    const canonicalMainImage = p.images?.[0] ?? null
-    const canonicalImages = p.images ?? []
-    const canonicalVariantImages = p.variantImages ?? {}
+    // Decide what to change (pure) and validate it (aborts run if unsafe).
+    const { changes, skips } = planProductMediaRepair(existing, p)
+    assertChangesSafe(p.slug, changes)
 
-    const changes: FieldChange[] = []
-
-    // --- Media: always repaired when it differs from the canonical catalog ---
-    if (existing.mainImage !== canonicalMainImage) {
-      changes.push({ field: "mainImage", from: existing.mainImage, to: canonicalMainImage })
-    }
-    if (!jsonEqual(existing.images, canonicalImages)) {
-      changes.push({ field: "images", from: existing.images, to: canonicalImages })
-    }
-    if (!jsonEqual(existing.variantImages, canonicalVariantImages)) {
-      changes.push({ field: "variantImages", from: existing.variantImages, to: canonicalVariantImages })
-    }
-
-    // --- Titles: repaired ONLY when the stored value is corrupted with "�" ---
-    // A clean (admin-edited) title is never overwritten.
-    if (isCorrupted(existing.titleUa)) {
-      changes.push({ field: "titleUa", from: existing.titleUa, to: p.nameUa })
-    }
-    if (isCorrupted(existing.titleRu)) {
-      changes.push({ field: "titleRu", from: existing.titleRu, to: p.nameRu })
-    }
-    if (isCorrupted(existing.titleEn)) {
-      changes.push({ field: "titleEn", from: existing.titleEn, to: p.name })
-    }
-
-    if (changes.length === 0) {
+    // --- Report (rule 7): always print slug, changes, and skip reasons --------
+    if (changes.length === 0 && skips.length === 0) {
       unchanged++
       continue
     }
 
-    repaired++
-    const fieldNames = changes.map((c) => c.field).join(", ")
+    if (changes.length > 0) repaired++
+    const fieldNames = changes.map((c) => c.field).join(", ") || "(none)"
     console.log(`\n[repair] ${p.slug} — ${changes.length} field(s) to repair: ${fieldNames}`)
     for (const c of changes) {
       if (c.field === "images" || c.field === "variantImages") {
         // Show the full before/after so the operator can confirm exactly which
         // stray photos are being removed and that only correct paths remain.
-        console.log(`  ${c.field}:`)
+        console.log(`  CHANGE ${c.field}:`)
         console.log(`    old: ${JSON.stringify(c.from ?? null)}`)
         console.log(`    new: ${JSON.stringify(c.to ?? null)}`)
       } else {
-        console.log(`  ${c.field}:`)
+        console.log(`  CHANGE ${c.field}:`)
         console.log(`    old: ${String(c.from ?? "(none)")}`)
         console.log(`    new: ${String(c.to ?? "(none)")}`)
       }
     }
+    for (const s of skips) {
+      console.log(`  SKIP ${s.field}: ${s.reason}`)
+    }
 
-    if (APPLY) {
+    if (changes.length > 0) {
       const updateData: Record<string, unknown> = {}
       for (const c of changes) updateData[c.field] = c.to as never
-      await prisma.product.update({ where: { slug: p.slug }, data: updateData })
-      console.log(`  -> updated.`)
+      plannedWrites.push({ slug: p.slug, data: updateData })
+    }
+  }
+
+  // All products validated with no safety abort — now it is safe to write.
+  if (APPLY) {
+    for (const w of plannedWrites) {
+      await prisma.product.update({ where: { slug: w.slug }, data: w.data })
+      console.log(`[repair] updated ${w.slug} (${Object.keys(w.data).join(", ")})`)
     }
   }
 
@@ -249,12 +424,16 @@ async function main() {
   }
 }
 
-main()
-  .then(async () => {
-    await prisma.$disconnect()
-  })
-  .catch(async (err) => {
-    console.error("[repair] Failed:", err)
-    await prisma.$disconnect()
-    process.exit(1)
-  })
+// Only run when executed directly (not when imported by the test file).
+const isDirectRun = import.meta.url === pathToFileURL(process.argv[1] ?? "").href
+if (isDirectRun) {
+  main()
+    .then(async () => {
+      await prisma.$disconnect()
+    })
+    .catch(async (err) => {
+      console.error("[repair] Failed:", err)
+      await prisma.$disconnect()
+      process.exit(1)
+    })
+}
