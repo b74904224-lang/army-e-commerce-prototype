@@ -1,7 +1,9 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { useStore, categories } from "@/lib/store-context"
+import { useStore } from "@/lib/store-context"
+import { useCategories } from "@/lib/use-categories"
+import type { Category } from "@/lib/catalog"
 import { routes } from "@/lib/site-routes"
 import Link from "next/link"
 
@@ -13,9 +15,10 @@ const translations = {
 
 export function CategoryGrid() {
   const { language } = useStore()
+  const { categories } = useCategories()
   const t = translations[language]
 
-  const getCategoryName = (category: typeof categories[0]) => {
+  const getCategoryName = (category: Category) => {
     switch (language) {
       case "ua": return category.nameUa
       case "ru": return category.nameRu

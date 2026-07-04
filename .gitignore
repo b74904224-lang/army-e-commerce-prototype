@@ -17,3 +17,6 @@ node_modules
 .next/
 .DS_Store
 .vercel
+
+# TypeScript incremental build cache (generated)
+*.tsbuildinfo

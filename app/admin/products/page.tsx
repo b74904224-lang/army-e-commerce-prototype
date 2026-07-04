@@ -8,11 +8,20 @@ import {
   adminFetcher,
   adminRequest,
   adminDeleteProduct,
+  adminBulkMoveCategory,
   type AdminProduct,
+  type AdminCategory,
 } from "@/lib/admin-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -21,7 +30,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Trash2, Pencil, Plus, ImageOff } from "lucide-react"
+import { Trash2, Pencil, Plus, ImageOff, ArrowRightLeft } from "lucide-react"
+
+function categoryLabel(categories: AdminCategory[], slug: string): string {
+  return categories.find((c) => c.slug === slug)?.titleUa ?? slug
+}
 
 function formatPriceCell(product: AdminProduct): string {
   if (product.priceMode === "FIXED" && product.price && product.price > 0) {
@@ -36,7 +49,36 @@ export default function AdminProductsPage() {
     adminFetcher,
     { revalidateOnFocus: false },
   )
+  const { data: categoriesData } = useSWR<{ categories: AdminCategory[] }>(
+    "/api/admin/categories",
+    adminFetcher,
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+  const categories = categoriesData?.categories ?? []
   const [busyId, setBusyId] = useState<string | null>(null)
+
+  // Bulk move: reassign every product from one category to another.
+  const [moveFrom, setMoveFrom] = useState("")
+  const [moveTo, setMoveTo] = useState("")
+  const [moving, setMoving] = useState(false)
+  const [moveResult, setMoveResult] = useState<string | null>(null)
+
+  async function handleBulkMove() {
+    if (!moveFrom || !moveTo || moveFrom === moveTo) return
+    setMoving(true)
+    setMoveResult(null)
+    try {
+      const moved = await adminBulkMoveCategory(moveFrom, moveTo)
+      setMoveResult(`Перенесено товарів: ${moved}.`)
+      setMoveFrom("")
+      setMoveTo("")
+      await mutate()
+    } catch {
+      setMoveResult("Не вдалося перенести товари.")
+    } finally {
+      setMoving(false)
+    }
+  }
 
   async function toggleActive(product: AdminProduct) {
     setBusyId(product.id)
@@ -90,6 +132,62 @@ export default function AdminProductsPage() {
         </p>
       ) : null}
 
+      {categories.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Масове перенесення категорії</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              Перенести всі товари з однієї категорії до іншої.
+            </p>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">З категорії</span>
+                <Select value={moveFrom} onValueChange={setMoveFrom}>
+                  <SelectTrigger className="w-56">
+                    <SelectValue placeholder="Оберіть категорію" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.slug}>
+                        {c.titleUa} ({c.productCount})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <ArrowRightLeft className="mb-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">До категорії</span>
+                <Select value={moveTo} onValueChange={setMoveTo}>
+                  <SelectTrigger className="w-56">
+                    <SelectValue placeholder="Оберіть категорію" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories
+                      .filter((c) => c.slug !== moveFrom)
+                      .map((c) => (
+                        <SelectItem key={c.id} value={c.slug}>
+                          {c.titleUa}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                type="button"
+                disabled={!moveFrom || !moveTo || moveFrom === moveTo || moving}
+                onClick={handleBulkMove}
+              >
+                {moving ? "Перенесення…" : "Перенести"}
+              </Button>
+            </div>
+            {moveResult ? <p className="text-sm text-muted-foreground">{moveResult}</p> : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
@@ -140,7 +238,9 @@ export default function AdminProductsPage() {
                       </TableCell>
                       <TableCell className="font-medium text-foreground">{product.titleUa}</TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">{product.slug}</TableCell>
-                      <TableCell className="text-muted-foreground">{product.category}</TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {categoryLabel(categories, product.category)}
+                      </TableCell>
                       <TableCell className="text-muted-foreground">{formatPriceCell(product)}</TableCell>
                       <TableCell className="text-center text-muted-foreground">{product.sortOrder}</TableCell>
                       <TableCell>

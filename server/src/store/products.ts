@@ -11,6 +11,7 @@
 
 import { withDb } from "../lib/db.js"
 import { products as fileProducts, type Product, type ProductVariantGroup } from "../data/products.js"
+import { getCategoryLabelMap } from "./categories.js"
 
 /** Shape of a row in the Prisma `products` table (only the fields we read). */
 interface ProductRow {
@@ -75,8 +76,11 @@ function asVariantImages(value: unknown): Record<string, string[]> {
 }
 
 /** Maps a DB product row to the API `Product` contract (identical to file shape). */
-function dbRowToProduct(row: ProductRow): Product {
-  const labels = categoryLabels.get(row.category)
+function dbRowToProduct(
+  row: ProductRow,
+  labelMap?: Map<string, { ua: string; ru: string; en: string }>,
+): Product {
+  const labels = labelMap?.get(row.category) ?? categoryLabels.get(row.category)
   const images = asStringArray(row.images)
   const specsRaw = (row.specs ?? {}) as Record<string, unknown>
   const variants = Array.isArray(row.variantOptions)
@@ -122,7 +126,11 @@ export async function getCatalog(): Promise<Product[]> {
     null,
     "products.findMany",
   )
-  if (rows && rows.length > 0) return rows.map(dbRowToProduct)
+  if (rows && rows.length > 0) {
+    // Overlay editable DB category labels so renamed categories reflect here too.
+    const labelMap = await getCategoryLabelMap()
+    return rows.map((r) => dbRowToProduct(r, labelMap))
+  }
   return fileProducts
 }
 
@@ -133,6 +141,9 @@ export async function getProductById(id: string): Promise<Product | undefined> {
     null,
     "products.findUnique",
   )
-  if (row) return dbRowToProduct(row)
+  if (row) {
+    const labelMap = await getCategoryLabelMap()
+    return dbRowToProduct(row, labelMap)
+  }
   return fileProducts.find((p) => p.id === id)
 }

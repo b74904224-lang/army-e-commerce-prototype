@@ -65,6 +65,73 @@ async function seedProducts() {
   console.log(`[seed] Products: ${created} created, ${updated} updated (total ${products.length}).`)
 }
 
+// Explicit English label + preview image for the known catalog sections.
+// (The file catalog stores UA/RU labels on each product but the English name
+// and category image only live in the frontend catalog, so we mirror them here.)
+const CATEGORY_META: Record<string, { titleEn: string; image: string }> = {
+  "roll-mats": {
+    titleEn: "Roll Mats Army",
+    image: "/images/products-real/army-l1-standard/preview-00114.webp",
+  },
+  "folding-mats": {
+    titleEn: "Folding Mats & Mattresses Army",
+    image: "/images/products-real/folding-mat-cover/main-real.webp",
+  },
+  "field-seats": {
+    titleEn: "Field Seats Army",
+    image: "/images/products-real/field-seat-2x-folding/gallery-2.webp",
+  },
+  "sleeping-bags": {
+    titleEn: "Army sleeping bags",
+    image: "/images/products-real/sleeping-bags/green/main.webp",
+  },
+}
+
+/** Title-cases a slug as a last-resort English label (e.g. "roll-mats" -> "Roll Mats"). */
+function slugToTitle(slug: string): string {
+  return slug
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ")
+}
+
+async function seedCategories() {
+  // Collect distinct category slugs from the file catalog, preserving the order
+  // in which they first appear and capturing their localized labels.
+  const seen = new Map<string, { titleUa: string; titleRu: string }>()
+  for (const p of products) {
+    if (p.category && !seen.has(p.category)) {
+      seen.set(p.category, { titleUa: p.categoryUa, titleRu: p.categoryRu })
+    }
+  }
+
+  let created = 0
+  let kept = 0
+  let sortOrder = 0
+  for (const [slug, labels] of seen) {
+    const meta = CATEGORY_META[slug]
+    const data = {
+      titleUa: labels.titleUa || slugToTitle(slug),
+      titleRu: labels.titleRu || slugToTitle(slug),
+      titleEn: meta?.titleEn || slugToTitle(slug),
+      image: meta?.image ?? null,
+      isActive: true,
+      sortOrder: sortOrder++,
+    }
+    const existing = await prisma.category.findUnique({ where: { slug } })
+    await prisma.category.upsert({
+      where: { slug },
+      create: { slug, ...data },
+      // IMPORTANT: never overwrite admin edits on re-run — only fill in on create.
+      update: {},
+    })
+    if (existing) kept++
+    else created++
+  }
+  console.log(`[seed] Categories: ${created} created, ${kept} preserved (total ${seen.size}).`)
+}
+
 async function seedAdmin() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
   const password = process.env.ADMIN_PASSWORD
@@ -85,6 +152,7 @@ async function seedAdmin() {
 
 async function main() {
   await seedProducts()
+  await seedCategories()
   await seedAdmin()
 }
 

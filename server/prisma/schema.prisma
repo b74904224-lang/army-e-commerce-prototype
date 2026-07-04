@@ -62,6 +62,29 @@ model User {
   @@map("users")
 }
 
+// Catalog section/category. ADDITIVE + OPTIONAL: products still store their
+// category as a plain slug string (Product.category), so nothing breaks if this
+// table is empty or unreachable. This model only provides editable localized
+// labels / image / ordering / visibility for each category slug.
+model Category {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  titleUa       String
+  titleRu       String
+  titleEn       String
+  descriptionUa String   @default("")
+  descriptionRu String   @default("")
+  descriptionEn String   @default("")
+  image         String?
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isActive])
+  @@map("categories")
+}
+
 model Product {
   id             String    @id @default(cuid())
   slug           String    @unique
