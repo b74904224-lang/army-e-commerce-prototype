@@ -103,6 +103,8 @@ export interface AdminProduct {
   mainImage: string | null
   isActive: boolean
   sortOrder: number
+  isNew: boolean
+  newSortOrder: number
   createdAt: string
 }
 
@@ -116,7 +118,23 @@ export interface AdminProductDetail extends AdminProduct {
   variantOptions: unknown
   variantImages: unknown
   specs: unknown
+  metaTitleUa: string | null
+  metaTitleRu: string | null
+  metaTitleEn: string | null
+  metaDescriptionUa: string | null
+  metaDescriptionRu: string | null
+  metaDescriptionEn: string | null
   updatedAt: string
+}
+
+// SEO fields shared by product / category / page editors.
+export interface SeoFields {
+  metaTitleUa?: string | null
+  metaTitleRu?: string | null
+  metaTitleEn?: string | null
+  metaDescriptionUa?: string | null
+  metaDescriptionRu?: string | null
+  metaDescriptionEn?: string | null
 }
 
 // Payload accepted by create (POST) and update (PATCH). All optional on PATCH.
@@ -140,6 +158,23 @@ export interface AdminProductInput {
   specs?: unknown
   isActive?: boolean
   sortOrder?: number
+  isNew?: boolean
+  newSortOrder?: number
+  metaTitleUa?: string | null
+  metaTitleRu?: string | null
+  metaTitleEn?: string | null
+  metaDescriptionUa?: string | null
+  metaDescriptionRu?: string | null
+  metaDescriptionEn?: string | null
+}
+
+export interface AdminSelectedVariant {
+  groupLabelUa?: string
+  groupLabelRu?: string
+  groupLabelEn?: string
+  optionLabelUa?: string
+  optionLabelRu?: string
+  optionLabelEn?: string
 }
 
 export interface AdminOrderItem {
@@ -149,6 +184,8 @@ export interface AdminOrderItem {
   quantity: number
   priceMode: "REQUEST" | "FIXED"
   price: number | null
+  selectedVariants?: AdminSelectedVariant[]
+  image?: string | null
 }
 
 export interface AdminOrder {
@@ -157,6 +194,11 @@ export interface AdminOrder {
   customerName: string
   customerPhone: string
   customerEmail: string | null
+  deliveryMethod?: string | null
+  deliveryCity?: string | null
+  deliveryAddress?: string | null
+  comment?: string | null
+  adminComment?: string | null
   status: "NEW" | "PROCESSING" | "COMPLETED" | "CANCELLED"
   totalMode: "REQUEST" | "FIXED"
   totalAmount: number | null
@@ -171,6 +213,7 @@ export interface AdminUser {
   phone: string | null
   role: "USER" | "ADMIN"
   createdAt: string
+  orderCount?: number
 }
 
 export interface AdminCategory {
@@ -185,6 +228,12 @@ export interface AdminCategory {
   image: string | null
   isActive: boolean
   sortOrder: number
+  metaTitleUa: string | null
+  metaTitleRu: string | null
+  metaTitleEn: string | null
+  metaDescriptionUa: string | null
+  metaDescriptionRu: string | null
+  metaDescriptionEn: string | null
   createdAt: string
   updatedAt: string
   /** Number of products (active or not) currently using this category slug. */
@@ -202,6 +251,48 @@ export interface AdminCategoryInput {
   image?: string | null
   isActive?: boolean
   sortOrder?: number
+  metaTitleUa?: string | null
+  metaTitleRu?: string | null
+  metaTitleEn?: string | null
+  metaDescriptionUa?: string | null
+  metaDescriptionRu?: string | null
+  metaDescriptionEn?: string | null
+}
+
+export interface AdminSitePage {
+  slug: string
+  titleUa: string
+  titleRu: string
+  titleEn: string
+  contentUa: string
+  contentRu: string
+  contentEn: string
+  metaTitleUa: string | null
+  metaTitleRu: string | null
+  metaTitleEn: string | null
+  metaDescriptionUa: string | null
+  metaDescriptionRu: string | null
+  metaDescriptionEn: string | null
+  isActive: boolean
+}
+
+export type AdminSitePageInput = Partial<Omit<AdminSitePage, "slug">>
+
+export interface AdminSiteSettings {
+  phone: string
+  email: string
+  addressUa: string
+  addressRu: string
+  addressEn: string
+  workingHoursUa: string
+  workingHoursRu: string
+  workingHoursEn: string
+  instagramUrl: string
+  facebookUrl: string
+  telegramUrl: string
+  tiktokUrl: string
+  logoUrl: string
+  faviconUrl: string
 }
 
 /* ------------------------------ Calls -------------------------------- */
@@ -227,8 +318,21 @@ export function adminLogout(): void {
 
 export const adminFetcher = <T>(path: string) => adminRequest<T>(path, { method: "GET" })
 
-export async function adminUpdateOrderStatus(id: string, status: AdminOrder["status"]) {
-  return adminRequest(`/api/admin/orders/${id}/status`, { method: "PATCH", body: { status } })
+export async function adminUpdateOrderStatus(
+  id: string,
+  body: { status?: AdminOrder["status"]; adminComment?: string | null },
+) {
+  return adminRequest(`/api/admin/orders/${id}/status`, { method: "PATCH", body })
+}
+
+/* --------------------------- User roles ------------------------------ */
+
+export async function adminUpdateUserRole(id: string, role: AdminUser["role"]): Promise<AdminUser> {
+  const data = await adminRequest<{ user: AdminUser }>(`/api/admin/users/${id}/role`, {
+    method: "PATCH",
+    body: { role },
+  })
+  return data.user
 }
 
 /* --------------------------- Product CRUD ---------------------------- */
@@ -305,6 +409,79 @@ export async function adminBulkMoveCategory(from: string, to: string): Promise<n
     body: { from, to },
   })
   return data.moved
+}
+
+/** Moves the SELECTED products (by id) to a category slug. Returns count moved. */
+export async function adminBulkMoveSelected(ids: string[], to: string): Promise<number> {
+  const data = await adminRequest<{ moved: number }>("/api/admin/products/bulk-move-category", {
+    method: "POST",
+    body: { ids, to },
+  })
+  return data.moved
+}
+
+/* --------------------------- New arrivals ---------------------------- */
+
+export async function adminGetNewArrivals(): Promise<AdminProduct[]> {
+  const data = await adminRequest<{ products: AdminProduct[] }>("/api/admin/new-arrivals", { method: "GET" })
+  return data.products
+}
+
+export async function adminAddNewArrival(productId: string): Promise<void> {
+  await adminRequest(`/api/admin/new-arrivals/${productId}`, { method: "POST" })
+}
+
+export async function adminRemoveNewArrival(productId: string): Promise<void> {
+  await adminRequest(`/api/admin/new-arrivals/${productId}`, { method: "DELETE" })
+}
+
+/** Persists the display order of new arrivals. `order` is an array of product ids. */
+export async function adminReorderNewArrivals(order: string[]): Promise<void> {
+  await adminRequest("/api/admin/new-arrivals/reorder", { method: "PATCH", body: { order } })
+}
+
+/** Adds/removes many products from new arrivals at once. */
+export async function adminBulkNewArrivals(ids: string[], isNew: boolean): Promise<number> {
+  const data = await adminRequest<{ count: number }>("/api/admin/products/bulk-new-arrivals", {
+    method: "POST",
+    body: { ids, isNew },
+  })
+  return data.count
+}
+
+/* ------------------------------ Pages -------------------------------- */
+
+export async function adminGetPages(): Promise<AdminSitePage[]> {
+  const data = await adminRequest<{ pages: AdminSitePage[] }>("/api/admin/pages", { method: "GET" })
+  return data.pages
+}
+
+export async function adminGetPage(slug: string): Promise<AdminSitePage> {
+  const data = await adminRequest<{ page: AdminSitePage }>(`/api/admin/pages/${slug}`, { method: "GET" })
+  return data.page
+}
+
+export async function adminUpdatePage(slug: string, input: AdminSitePageInput): Promise<AdminSitePage> {
+  const data = await adminRequest<{ page: AdminSitePage }>(`/api/admin/pages/${slug}`, {
+    method: "PATCH",
+    body: input,
+  })
+  return data.page
+}
+
+/* ----------------------------- Settings ------------------------------ */
+
+export async function adminGetSettings(): Promise<AdminSiteSettings> {
+  const data = await adminRequest<{ settings: AdminSiteSettings }>("/api/admin/settings", { method: "GET" })
+  return data.settings
+}
+
+export async function adminUpdateSettings(patch: Partial<AdminSiteSettings>): Promise<AdminSiteSettings> {
+  const data = await adminRequest<{ settings: AdminSiteSettings }>("/api/admin/settings", {
+    method: "PATCH",
+    body: patch,
+  })
+  return data.settings
 }
 
 /* --------------------------- Image uploads --------------------------- */

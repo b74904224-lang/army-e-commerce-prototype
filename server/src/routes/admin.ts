@@ -103,6 +103,14 @@ const productCreateSchema = z.object({
   specs: z.record(z.any()).optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
+  isNew: z.boolean().optional(),
+  newSortOrder: z.number().int().optional(),
+  metaTitleUa: z.string().trim().max(300).nullish(),
+  metaTitleRu: z.string().trim().max(300).nullish(),
+  metaTitleEn: z.string().trim().max(300).nullish(),
+  metaDescriptionUa: z.string().max(1000).nullish(),
+  metaDescriptionRu: z.string().max(1000).nullish(),
+  metaDescriptionEn: z.string().max(1000).nullish(),
 })
 
 const productUpdateSchema = productCreateSchema.partial()
@@ -165,6 +173,14 @@ adminRouter.post("/products", requireAdmin, validateBody(productCreateSchema), a
           specs: (body.specs ?? {}) as Prisma.InputJsonValue,
           isActive: body.isActive ?? true,
           sortOrder: body.sortOrder ?? 0,
+          isNew: body.isNew ?? false,
+          newSortOrder: body.newSortOrder ?? 0,
+          metaTitleUa: body.metaTitleUa ?? null,
+          metaTitleRu: body.metaTitleRu ?? null,
+          metaTitleEn: body.metaTitleEn ?? null,
+          metaDescriptionUa: body.metaDescriptionUa ?? null,
+          metaDescriptionRu: body.metaDescriptionRu ?? null,
+          metaDescriptionEn: body.metaDescriptionEn ?? null,
         },
       }),
     "admin.products.create",
@@ -212,6 +228,14 @@ adminRouter.patch("/products/:id", requireAdmin, validateBody(productUpdateSchem
   if (body.specs !== undefined) data.specs = body.specs as Prisma.InputJsonValue
   if (body.isActive !== undefined) data.isActive = body.isActive
   if (body.sortOrder !== undefined) data.sortOrder = body.sortOrder
+  if (body.isNew !== undefined) data.isNew = body.isNew
+  if (body.newSortOrder !== undefined) data.newSortOrder = body.newSortOrder
+  if (body.metaTitleUa !== undefined) data.metaTitleUa = body.metaTitleUa ?? null
+  if (body.metaTitleRu !== undefined) data.metaTitleRu = body.metaTitleRu ?? null
+  if (body.metaTitleEn !== undefined) data.metaTitleEn = body.metaTitleEn ?? null
+  if (body.metaDescriptionUa !== undefined) data.metaDescriptionUa = body.metaDescriptionUa ?? null
+  if (body.metaDescriptionRu !== undefined) data.metaDescriptionRu = body.metaDescriptionRu ?? null
+  if (body.metaDescriptionEn !== undefined) data.metaDescriptionEn = body.metaDescriptionEn ?? null
 
   const result = await tryDb((d) => d.product.update({ where: { id: req.params.id }, data }), "admin.products.update")
   if (!result.ok) return res.status(404).json({ success: false, message: "Product not found or database unavailable." })
@@ -245,6 +269,136 @@ adminRouter.delete("/products/:id", requireAdmin, async (req, res) => {
   res.json({ success: true, mode: "soft", product: result.value })
 })
 
+/* --------------------------- New arrivals ---------------------------- */
+
+// GET /api/admin/new-arrivals — products currently flagged as new, in display order.
+adminRouter.get("/new-arrivals", requireAdmin, async (_req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await tryDb(
+    (d) =>
+      d.product.findMany({
+        where: { isNew: true },
+        orderBy: [{ newSortOrder: "asc" }, { createdAt: "asc" }],
+      }),
+    "admin.newArrivals.list",
+  )
+  if (!result.ok) return dbUnavailable(res)
+  res.json({ products: result.value })
+})
+
+// POST /api/admin/new-arrivals/:productId — add a product to new arrivals.
+// Places it at the end of the list (max newSortOrder + 1).
+adminRouter.post("/new-arrivals/:productId", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await tryDb(async (d) => {
+    const last = await d.product.findFirst({
+      where: { isNew: true },
+      orderBy: { newSortOrder: "desc" },
+      select: { newSortOrder: true },
+    })
+    const nextOrder = (last?.newSortOrder ?? -1) + 1
+    return d.product.update({
+      where: { id: req.params.productId },
+      data: { isNew: true, newSortOrder: nextOrder },
+    })
+  }, "admin.newArrivals.add")
+  if (!result.ok) return res.status(404).json({ success: false, message: "Product not found or database unavailable." })
+  await logAction(req.admin!.sub, "addNewArrival", "product", req.params.productId)
+  res.json({ product: result.value })
+})
+
+// DELETE /api/admin/new-arrivals/:productId — remove a product from new arrivals.
+adminRouter.delete("/new-arrivals/:productId", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await tryDb(
+    (d) => d.product.update({ where: { id: req.params.productId }, data: { isNew: false } }),
+    "admin.newArrivals.remove",
+  )
+  if (!result.ok) return res.status(404).json({ success: false, message: "Product not found or database unavailable." })
+  await logAction(req.admin!.sub, "removeNewArrival", "product", req.params.productId)
+  res.json({ success: true, product: result.value })
+})
+
+// PATCH /api/admin/new-arrivals/reorder — persist a new display order.
+// Body: { order: string[] } — product ids in their desired order.
+const reorderSchema = z.object({ order: z.array(z.string()).max(500) })
+
+adminRouter.patch("/new-arrivals/reorder", requireAdmin, validateBody(reorderSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { order } = req.body as z.infer<typeof reorderSchema>
+  const result = await tryDb(
+    (d) =>
+      d.$transaction(
+        order.map((id, index) =>
+          d.product.update({ where: { id }, data: { newSortOrder: index } }),
+        ),
+      ),
+    "admin.newArrivals.reorder",
+  )
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "reorderNewArrivals", "product", undefined, { count: order.length })
+  res.json({ success: true, count: order.length })
+})
+
+// POST /api/admin/products/bulk-new-arrivals — add/remove many products at once.
+// Body: { ids: string[], isNew: boolean }.
+const bulkNewArrivalsSchema = z.object({
+  ids: z.array(z.string()).min(1).max(500),
+  isNew: z.boolean(),
+})
+
+adminRouter.post("/products/bulk-new-arrivals", requireAdmin, validateBody(bulkNewArrivalsSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { ids, isNew } = req.body as z.infer<typeof bulkNewArrivalsSchema>
+  const result = await tryDb(async (d) => {
+    if (isNew) {
+      const last = await d.product.findFirst({
+        where: { isNew: true },
+        orderBy: { newSortOrder: "desc" },
+        select: { newSortOrder: true },
+      })
+      let nextOrder = (last?.newSortOrder ?? -1) + 1
+      // Assign sequential order to newly added products (preserving existing ones).
+      await d.$transaction(
+        ids.map((id) =>
+          d.product.update({ where: { id }, data: { isNew: true, newSortOrder: nextOrder++ } }),
+        ),
+      )
+      return { count: ids.length }
+    }
+    const updated = await d.product.updateMany({ where: { id: { in: ids } }, data: { isNew: false } })
+    return { count: updated.count }
+  }, "admin.products.bulkNewArrivals")
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "bulkNewArrivals", "product", undefined, { count: result.value.count, isNew })
+  res.json({ success: true, count: result.value.count })
+})
+
+// POST /api/admin/products/bulk-move-category — move selected products to a
+// category. Body: { ids: string[], to: slug }.
+const bulkMoveSelectedSchema = z.object({
+  ids: z.array(z.string()).min(1).max(500),
+  to: z.string().trim().min(1).max(120),
+})
+
+adminRouter.post("/products/bulk-move-category", requireAdmin, validateBody(bulkMoveSelectedSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { ids, to } = req.body as z.infer<typeof bulkMoveSelectedSchema>
+  const result = await tryDb(
+    (d) => d.product.updateMany({ where: { id: { in: ids } }, data: { category: to } }),
+    "admin.products.bulkMoveCategory",
+  )
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "bulkMoveCategory", "product", undefined, { to, moved: result.value.count })
+  res.json({ success: true, moved: result.value.count })
+})
+
 /* ---------------------------- Categories ----------------------------- */
 
 const slugField = z
@@ -265,6 +419,12 @@ const categoryCreateSchema = z.object({
   image: z.string().trim().max(500).nullish(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
+  metaTitleUa: z.string().trim().max(300).nullish(),
+  metaTitleRu: z.string().trim().max(300).nullish(),
+  metaTitleEn: z.string().trim().max(300).nullish(),
+  metaDescriptionUa: z.string().max(1000).nullish(),
+  metaDescriptionRu: z.string().max(1000).nullish(),
+  metaDescriptionEn: z.string().max(1000).nullish(),
 })
 
 const categoryUpdateSchema = categoryCreateSchema.partial()
@@ -311,6 +471,12 @@ adminRouter.post("/categories", requireAdmin, validateBody(categoryCreateSchema)
           image: body.image ?? null,
           isActive: body.isActive ?? true,
           sortOrder: body.sortOrder ?? 0,
+          metaTitleUa: body.metaTitleUa ?? null,
+          metaTitleRu: body.metaTitleRu ?? null,
+          metaTitleEn: body.metaTitleEn ?? null,
+          metaDescriptionUa: body.metaDescriptionUa ?? null,
+          metaDescriptionRu: body.metaDescriptionRu ?? null,
+          metaDescriptionEn: body.metaDescriptionEn ?? null,
         },
       }),
     "admin.categories.create",
@@ -352,6 +518,12 @@ adminRouter.patch("/categories/:id", requireAdmin, validateBody(categoryUpdateSc
   if (body.image !== undefined) data.image = body.image ?? null
   if (body.isActive !== undefined) data.isActive = body.isActive
   if (body.sortOrder !== undefined) data.sortOrder = body.sortOrder
+  if (body.metaTitleUa !== undefined) data.metaTitleUa = body.metaTitleUa ?? null
+  if (body.metaTitleRu !== undefined) data.metaTitleRu = body.metaTitleRu ?? null
+  if (body.metaTitleEn !== undefined) data.metaTitleEn = body.metaTitleEn ?? null
+  if (body.metaDescriptionUa !== undefined) data.metaDescriptionUa = body.metaDescriptionUa ?? null
+  if (body.metaDescriptionRu !== undefined) data.metaDescriptionRu = body.metaDescriptionRu ?? null
+  if (body.metaDescriptionEn !== undefined) data.metaDescriptionEn = body.metaDescriptionEn ?? null
 
   const slugChanged = body.slug !== undefined && body.slug !== current.slug
   const result = await tryDb(async (d) => {
@@ -443,40 +615,225 @@ adminRouter.get("/orders", requireAdmin, async (_req, res) => {
 })
 
 const statusSchema = z.object({
-  status: z.enum(["NEW", "PROCESSING", "COMPLETED", "CANCELLED"]),
+  status: z.enum(["NEW", "PROCESSING", "COMPLETED", "CANCELLED"]).optional(),
+  // Internal manager note. Pass null/"" to clear it.
+  adminComment: z.string().max(2000).nullish(),
 })
 
-// PATCH /api/admin/orders/:id/status — change order status.
+// PATCH /api/admin/orders/:id/status — change order status and/or manager note.
 adminRouter.patch("/orders/:id/status", requireAdmin, validateBody(statusSchema), async (req, res) => {
   const db = getPrisma()
   if (!db) return dbUnavailable(res)
-  const { status } = req.body as z.infer<typeof statusSchema>
+  const { status, adminComment } = req.body as z.infer<typeof statusSchema>
+  const data: Prisma.OrderUpdateInput = {}
+  if (status !== undefined) data.status = status
+  if (adminComment !== undefined) data.adminComment = adminComment ? adminComment : null
   const result = await tryDb(
-    (d) => d.order.update({ where: { id: req.params.id }, data: { status } }),
+    (d) => d.order.update({ where: { id: req.params.id }, data }),
     "admin.orders.status",
   )
   if (!result.ok) return res.status(404).json({ success: false, message: "Order not found or database unavailable." })
-  await logAction(req.admin!.sub, "status", "order", req.params.id, { status })
+  await logAction(req.admin!.sub, "status", "order", req.params.id, { status: status ?? null })
   res.json({ order: result.value })
 })
 
 /* ------------------------------- Users ------------------------------- */
 
-// GET /api/admin/users — list users (never returns password hashes).
+// GET /api/admin/users — list users (never returns password hashes) with order counts.
 adminRouter.get("/users", requireAdmin, async (_req, res) => {
   const db = getPrisma()
   if (!db) return dbUnavailable(res)
   const result = await tryDb(
     (d) =>
       d.user.findMany({
-        select: { id: true, email: true, name: true, phone: true, role: true, createdAt: true },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          phone: true,
+          role: true,
+          createdAt: true,
+          _count: { select: { orders: true } },
+        },
         orderBy: { createdAt: "desc" },
         take: 500,
       }),
     "admin.users.list",
   )
   if (!result.ok) return dbUnavailable(res)
-  res.json({ users: result.value })
+  const users = result.value.map((u) => ({
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    phone: u.phone,
+    role: u.role,
+    createdAt: u.createdAt,
+    orderCount: u._count.orders,
+  }))
+  res.json({ users })
+})
+
+// PATCH /api/admin/users/:id/role — change a user's role. Guards against
+// demoting the last remaining ADMIN so the panel can never be locked out.
+const roleSchema = z.object({ role: z.enum(["USER", "ADMIN"]) })
+
+adminRouter.patch("/users/:id/role", requireAdmin, validateBody(roleSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { role } = req.body as z.infer<typeof roleSchema>
+
+  const result = await tryDb(async (d) => {
+    const target = await d.user.findUnique({ where: { id: req.params.id }, select: { id: true, role: true } })
+    if (!target) return { error: "notfound" as const }
+    // Prevent removing the last ADMIN.
+    if (target.role === "ADMIN" && role === "USER") {
+      const adminCount = await d.user.count({ where: { role: "ADMIN" } })
+      if (adminCount <= 1) return { error: "lastadmin" as const }
+    }
+    const updated = await d.user.update({
+      where: { id: req.params.id },
+      data: { role },
+      select: { id: true, email: true, name: true, phone: true, role: true, createdAt: true },
+    })
+    return { user: updated }
+  }, "admin.users.role")
+
+  if (!result.ok) return dbUnavailable(res)
+  if ("error" in result.value) {
+    if (result.value.error === "notfound") {
+      return res.status(404).json({ success: false, message: "User not found." })
+    }
+    return res.status(409).json({ success: false, message: "Неможливо зняти роль з останнього адміністратора." })
+  }
+  await logAction(req.admin!.sub, "role", "user", req.params.id, { role })
+  res.json({ user: result.value.user })
+})
+
+/* ------------------------------- Pages ------------------------------- */
+
+const pageUpsertSchema = z.object({
+  titleUa: z.string().max(300).optional(),
+  titleRu: z.string().max(300).optional(),
+  titleEn: z.string().max(300).optional(),
+  contentUa: z.string().max(50000).optional(),
+  contentRu: z.string().max(50000).optional(),
+  contentEn: z.string().max(50000).optional(),
+  metaTitleUa: z.string().max(300).nullish(),
+  metaTitleRu: z.string().max(300).nullish(),
+  metaTitleEn: z.string().max(300).nullish(),
+  metaDescriptionUa: z.string().max(1000).nullish(),
+  metaDescriptionRu: z.string().max(1000).nullish(),
+  metaDescriptionEn: z.string().max(1000).nullish(),
+  isActive: z.boolean().optional(),
+})
+
+// GET /api/admin/pages — every editable page (merged canonical set + DB rows).
+adminRouter.get("/pages", requireAdmin, async (_req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { getAdminPages } = await import("../store/pages.js")
+  const pages = await getAdminPages()
+  res.json({ pages })
+})
+
+// GET /api/admin/pages/:slug — a single page for the editor.
+adminRouter.get("/pages/:slug", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { getAdminPages } = await import("../store/pages.js")
+  const pages = await getAdminPages()
+  const page = pages.find((p) => p.slug === req.params.slug)
+  if (!page) return res.status(404).json({ success: false, message: "Page not found." })
+  res.json({ page })
+})
+
+// Upsert helper shared by PATCH (existing) and POST (create-or-update).
+async function upsertPage(slug: string, body: z.infer<typeof pageUpsertSchema>, adminSub?: string) {
+  const { PAGE_DEFINITIONS } = await import("../store/pages.js")
+  const def = PAGE_DEFINITIONS.find((p) => p.slug === slug)
+  const result = await tryDb(
+    (d) =>
+      d.sitePage.upsert({
+        where: { slug },
+        create: {
+          slug,
+          titleUa: body.titleUa ?? def?.titleUa ?? "",
+          titleRu: body.titleRu ?? def?.titleRu ?? "",
+          titleEn: body.titleEn ?? def?.titleEn ?? "",
+          contentUa: body.contentUa ?? "",
+          contentRu: body.contentRu ?? "",
+          contentEn: body.contentEn ?? "",
+          metaTitleUa: body.metaTitleUa ?? null,
+          metaTitleRu: body.metaTitleRu ?? null,
+          metaTitleEn: body.metaTitleEn ?? null,
+          metaDescriptionUa: body.metaDescriptionUa ?? null,
+          metaDescriptionRu: body.metaDescriptionRu ?? null,
+          metaDescriptionEn: body.metaDescriptionEn ?? null,
+          isActive: body.isActive ?? true,
+        },
+        update: {
+          ...(body.titleUa !== undefined ? { titleUa: body.titleUa } : {}),
+          ...(body.titleRu !== undefined ? { titleRu: body.titleRu } : {}),
+          ...(body.titleEn !== undefined ? { titleEn: body.titleEn } : {}),
+          ...(body.contentUa !== undefined ? { contentUa: body.contentUa } : {}),
+          ...(body.contentRu !== undefined ? { contentRu: body.contentRu } : {}),
+          ...(body.contentEn !== undefined ? { contentEn: body.contentEn } : {}),
+          ...(body.metaTitleUa !== undefined ? { metaTitleUa: body.metaTitleUa ?? null } : {}),
+          ...(body.metaTitleRu !== undefined ? { metaTitleRu: body.metaTitleRu ?? null } : {}),
+          ...(body.metaTitleEn !== undefined ? { metaTitleEn: body.metaTitleEn ?? null } : {}),
+          ...(body.metaDescriptionUa !== undefined ? { metaDescriptionUa: body.metaDescriptionUa ?? null } : {}),
+          ...(body.metaDescriptionRu !== undefined ? { metaDescriptionRu: body.metaDescriptionRu ?? null } : {}),
+          ...(body.metaDescriptionEn !== undefined ? { metaDescriptionEn: body.metaDescriptionEn ?? null } : {}),
+          ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+        },
+      }),
+    "admin.pages.upsert",
+  )
+  if (result.ok) await logAction(adminSub, "upsert", "page", slug)
+  return result
+}
+
+// PATCH /api/admin/pages/:slug — update (creates the row if missing).
+adminRouter.patch("/pages/:slug", requireAdmin, validateBody(pageUpsertSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await upsertPage(req.params.slug, req.body as z.infer<typeof pageUpsertSchema>, req.admin!.sub)
+  if (!result.ok) return dbUnavailable(res)
+  res.json({ page: result.value })
+})
+
+// POST /api/admin/pages — create/update by slug (body must include slug).
+const pageCreateSchema = pageUpsertSchema.extend({ slug: slugField })
+adminRouter.post("/pages", requireAdmin, validateBody(pageCreateSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { slug, ...body } = req.body as z.infer<typeof pageCreateSchema>
+  const result = await upsertPage(slug, body, req.admin!.sub)
+  if (!result.ok) return dbUnavailable(res)
+  res.status(201).json({ page: result.value })
+})
+
+/* ----------------------------- Settings ------------------------------ */
+
+// GET /api/admin/settings — full settings object (DB overrides + fallbacks).
+adminRouter.get("/settings", requireAdmin, async (_req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { getSiteSettings } = await import("../store/settings.js")
+  const settings = await getSiteSettings()
+  res.json({ settings })
+})
+
+// PATCH /api/admin/settings — upsert allow-listed keys, returns merged settings.
+adminRouter.patch("/settings", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const { updateSiteSettings } = await import("../store/settings.js")
+  const settings = await updateSiteSettings(body)
+  if (settings === null) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "update", "settings", undefined, {})
+  res.json({ settings })
 })
 
 /* ------------------------------ Status ------------------------------- */

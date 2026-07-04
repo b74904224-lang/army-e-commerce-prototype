@@ -158,6 +158,20 @@ export function ProductForm({ product }: ProductFormProps) {
   const [isActive, setIsActive] = useState(product?.isActive ?? true)
   const [sortOrder, setSortOrder] = useState(String(product?.sortOrder ?? 0))
 
+  // New arrivals.
+  const [isNew, setIsNew] = useState(product?.isNew ?? false)
+  const [newSortOrder, setNewSortOrder] = useState(String(product?.newSortOrder ?? 0))
+
+  // SEO overrides (empty => storefront falls back to title/description).
+  const [seo, setSeo] = useState<SeoValues>({
+    metaTitleUa: product?.metaTitleUa ?? "",
+    metaTitleRu: product?.metaTitleRu ?? "",
+    metaTitleEn: product?.metaTitleEn ?? "",
+    metaDescriptionUa: product?.metaDescriptionUa ?? "",
+    metaDescriptionRu: product?.metaDescriptionRu ?? "",
+    metaDescriptionEn: product?.metaDescriptionEn ?? "",
+  })
+
   const [descriptionUa, setDescriptionUa] = useState(product?.descriptionUa ?? "")
   const [descriptionRu, setDescriptionRu] = useState(product?.descriptionRu ?? "")
   const [descriptionEn, setDescriptionEn] = useState(product?.descriptionEn ?? "")
@@ -282,6 +296,14 @@ export function ProductForm({ product }: ProductFormProps) {
       specs: rowsToSpecs(specRows),
       isActive,
       sortOrder: sortOrderNum,
+      isNew,
+      newSortOrder: Number.isNaN(Number.parseInt(newSortOrder, 10)) ? 0 : Number.parseInt(newSortOrder, 10),
+      metaTitleUa: metaTitleUa.trim() || null,
+      metaTitleRu: metaTitleRu.trim() || null,
+      metaTitleEn: metaTitleEn.trim() || null,
+      metaDescriptionUa: metaDescriptionUa.trim() || null,
+      metaDescriptionRu: metaDescriptionRu.trim() || null,
+      metaDescriptionEn: metaDescriptionEn.trim() || null,
     }
 
     setSaving(true)
@@ -382,6 +404,36 @@ export function ProductForm({ product }: ProductFormProps) {
           <div className="flex items-center gap-3 pt-6">
             <Switch id="isActive" checked={isActive} onCheckedChange={setIsActive} />
             <Label htmlFor="isActive">Активний (показувати на сайті)</Label>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* New arrivals */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Новинки</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          <div className="flex items-center gap-3">
+            <Switch id="isNew" checked={isNew} onCheckedChange={setIsNew} />
+            <Label htmlFor="isNew">Показувати в блоці «Новинки»</Label>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="newSortOrder">Порядок у «Новинках»</Label>
+            <Input
+              id="newSortOrder"
+              type="number"
+              value={newSortOrder}
+              onChange={(e) => setNewSortOrder(e.target.value)}
+              disabled={!isNew}
+            />
+            <p className="text-xs text-muted-foreground">
+              Менше число — вище позиція. Порядок також можна змінювати у розділі{" "}
+              <a href="/admin/new-arrivals" className="underline hover:text-foreground">
+                Новинки
+              </a>
+              .
+            </p>
           </div>
         </CardContent>
       </Card>
