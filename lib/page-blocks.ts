@@ -112,14 +112,15 @@ export function newBlockId(): string {
 }
 
 /** Picks the localized value of a `<field><Lang>` triple, falling back to UA. */
-export function pickField<T extends Record<string, unknown>>(
-  obj: T,
+export function pickField(
+  obj: object,
   field: string,
   lang: Lang,
 ): string {
+  const rec = obj as Record<string, unknown>
   const suffix = lang === "ua" ? "Ua" : lang === "ru" ? "Ru" : "En"
-  const value = obj[`${field}${suffix}`]
-  const ua = obj[`${field}Ua`]
+  const value = rec[`${field}${suffix}`]
+  const ua = rec[`${field}Ua`]
   const primary = typeof value === "string" ? value.trim() : ""
   const fallback = typeof ua === "string" ? ua.trim() : ""
   return primary || fallback

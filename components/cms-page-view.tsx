@@ -8,6 +8,7 @@
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
 import type { PublicPage } from "@/lib/pages-server"
+import { PageBlockRenderer } from "@/components/page-block-renderer"
 import Link from "next/link"
 import Image from "next/image"
 import { ChevronRight } from "lucide-react"
@@ -35,6 +36,12 @@ export function CmsPageView({ page }: { page: PublicPage }) {
     .filter(Boolean)
 
   const isLanding = page.pageType === "LANDING"
+
+  // Prefer the block builder when the page has any enabled blocks; otherwise
+  // render the legacy plain-text content. This keeps older text-only pages
+  // working untouched.
+  const activeBlocks = (page.blocks ?? []).filter((b) => b.enabled)
+  const hasBlocks = activeBlocks.length > 0
 
   return (
     <div className="min-h-screen bg-background py-8 sm:py-12">
@@ -70,7 +77,9 @@ export function CmsPageView({ page }: { page: PublicPage }) {
           {title}
         </h1>
 
-        {paragraphs.length > 0 ? (
+        {hasBlocks ? (
+          <PageBlockRenderer blocks={activeBlocks} />
+        ) : paragraphs.length > 0 ? (
           <div className="space-y-3">
             {paragraphs.map((paragraph, i) => (
               <p key={i} className="text-muted-foreground leading-relaxed text-pretty whitespace-pre-line">
