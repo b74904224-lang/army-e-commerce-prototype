@@ -3,10 +3,13 @@
 import type React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import useSWR from "swr"
 import {
   adminCreateProduct,
   adminUpdateProduct,
   adminDeleteProduct,
+  adminFetcher,
+  type AdminCategory,
   type AdminProductDetail,
   type AdminProductInput,
 } from "@/lib/admin-api"
@@ -134,6 +137,16 @@ function toVariantImages(value: unknown): Record<string, string[]> {
 export function ProductForm({ product }: ProductFormProps) {
   const router = useRouter()
   const isEdit = Boolean(product)
+
+  // Category options for the dropdown. If the API/DB is unavailable the list is
+  // simply empty and we fall back to a plain text input below, so the form keeps
+  // working in every environment.
+  const { data: categoriesData } = useSWR<{ categories: AdminCategory[] }>(
+    "/api/admin/categories",
+    adminFetcher,
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+  const categoryOptions = categoriesData?.categories ?? []
 
   // Plain text fields.
   const [titleUa, setTitleUa] = useState(product?.titleUa ?? "")
@@ -329,7 +342,34 @@ export function ProductForm({ product }: ProductFormProps) {
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="category">Категорія *</Label>
-            <Input id="category" value={category} onChange={(e) => setCategory(e.target.value)} required />
+            {categoryOptions.length > 0 ? (
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger id="category">
+                  <SelectValue placeholder="Оберіть категорію" />
+                </SelectTrigger>
+                <SelectContent>
+                  {/* Preserve a legacy/unknown slug so it is never silently lost. */}
+                  {category && !categoryOptions.some((c) => c.slug === category) ? (
+                    <SelectItem value={category}>{category} (поточна)</SelectItem>
+                  ) : null}
+                  {categoryOptions.map((c) => (
+                    <SelectItem key={c.id} value={c.slug}>
+                      {c.titleUa}
+                      {c.isActive ? "" : " (прихована)"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input id="category" value={category} onChange={(e) => setCategory(e.target.value)} required />
+            )}
+            <p className="text-xs text-muted-foreground">
+              Керуйте списком у розділі{" "}
+              <a href="/admin/categories" className="underline hover:text-foreground">
+                Категорії
+              </a>
+              .
+            </p>
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="subcategory">Підкатегорія</Label>

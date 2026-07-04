@@ -173,6 +173,37 @@ export interface AdminUser {
   createdAt: string
 }
 
+export interface AdminCategory {
+  id: string
+  slug: string
+  titleUa: string
+  titleRu: string
+  titleEn: string
+  descriptionUa: string
+  descriptionRu: string
+  descriptionEn: string
+  image: string | null
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+  /** Number of products (active or not) currently using this category slug. */
+  productCount: number
+}
+
+export interface AdminCategoryInput {
+  slug: string
+  titleUa: string
+  titleRu: string
+  titleEn: string
+  descriptionUa?: string
+  descriptionRu?: string
+  descriptionEn?: string
+  image?: string | null
+  isActive?: boolean
+  sortOrder?: number
+}
+
 /* ------------------------------ Calls -------------------------------- */
 
 export async function adminLogin(email: string, password: string): Promise<AdminProfile> {
@@ -233,6 +264,47 @@ export async function adminUpdateProduct(
 export async function adminDeleteProduct(id: string, opts: { hard?: boolean } = {}): Promise<void> {
   const query = opts.hard ? "?hard=true" : ""
   await adminRequest(`/api/admin/products/${id}${query}`, { method: "DELETE" })
+}
+
+/* --------------------------- Category CRUD --------------------------- */
+
+export async function adminCreateCategory(input: AdminCategoryInput): Promise<AdminCategory> {
+  const data = await adminRequest<{ category: AdminCategory }>("/api/admin/categories", {
+    method: "POST",
+    body: input,
+  })
+  return data.category
+}
+
+export async function adminUpdateCategory(
+  id: string,
+  input: Partial<AdminCategoryInput>,
+): Promise<AdminCategory> {
+  const data = await adminRequest<{ category: AdminCategory }>(`/api/admin/categories/${id}`, {
+    method: "PATCH",
+    body: input,
+  })
+  return data.category
+}
+
+/**
+ * Deletes a category permanently. If products still reference it, the backend
+ * returns 409 unless `reassignTo` (another category slug) is supplied, in which
+ * case those products are migrated first. To merely hide a category, PATCH
+ * { isActive: false } instead.
+ */
+export async function adminDeleteCategory(id: string, opts: { reassignTo?: string } = {}): Promise<void> {
+  const query = opts.reassignTo ? `?reassignTo=${encodeURIComponent(opts.reassignTo)}` : ""
+  await adminRequest(`/api/admin/categories/${id}${query}`, { method: "DELETE" })
+}
+
+/** Moves every product from one category slug to another. Returns count moved. */
+export async function adminBulkMoveCategory(from: string, to: string): Promise<number> {
+  const data = await adminRequest<{ moved: number }>("/api/admin/categories/bulk-move", {
+    method: "POST",
+    body: { from, to },
+  })
+  return data.moved
 }
 
 /* --------------------------- Image uploads --------------------------- */

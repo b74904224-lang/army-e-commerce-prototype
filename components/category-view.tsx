@@ -1,9 +1,10 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { useStore, categories, type Product } from "@/lib/store-context"
+import { useStore, type Product } from "@/lib/store-context"
 import { useProducts } from "@/lib/use-products"
-import { formatPrice } from "@/lib/catalog"
+import { useCategories } from "@/lib/use-categories"
+import { formatPrice, type Category } from "@/lib/catalog"
 import { routes } from "@/lib/site-routes"
 import Link from "next/link"
 import { Heart, ShoppingBag, SlidersHorizontal } from "lucide-react"
@@ -45,13 +46,14 @@ export function CategoryView({ categoryId = null }: CategoryViewProps) {
     isFavorite
   } = useStore()
   const { products } = useProducts()
+  const { categories } = useCategories()
   const t = translations[language]
 
   const displayProducts = categoryId
     ? products.filter(p => p.category === categoryId)
     : products
 
-  const getCategoryName = (category: typeof categories[0]) => {
+  const getCategoryName = (category: Category) => {
     switch (language) {
       case "ua": return category.nameUa
       case "ru": return category.nameRu
