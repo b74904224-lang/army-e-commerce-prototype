@@ -2,7 +2,8 @@
 
 import { use, useEffect, useState } from "react"
 import Link from "next/link"
-import { adminGetPage, adminUpdatePage, type AdminSitePage } from "@/lib/admin-api"
+import { useRouter } from "next/navigation"
+import { adminGetPage, adminUpdatePage, adminDeletePage, type AdminSitePage } from "@/lib/admin-api"
 import { ApiError } from "@/lib/api-client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,10 +12,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { SeoFields, type SeoValues, seoToPayload, seoFromRecord } from "@/components/admin/seo-fields"
-import { ArrowLeft, Save } from "lucide-react"
+import { PageSettingsFields, type PageSettingsValues } from "@/components/admin/page-settings-fields"
+import { ArrowLeft, Save, Trash2 } from "lucide-react"
 
 export default function EditPageRoute({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params)
+  const router = useRouter()
 
   const [page, setPage] = useState<AdminSitePage | null>(null)
   const [loading, setLoading] = useState(true)
@@ -27,6 +30,14 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
   const [contentRu, setContentRu] = useState("")
   const [contentEn, setContentEn] = useState("")
   const [isActive, setIsActive] = useState(true)
+  const [settings, setSettings] = useState<PageSettingsValues>({
+    showInHeader: false,
+    showInFooter: false,
+    sortOrder: 0,
+    coverImage: "",
+    pageType: "DEFAULT",
+  })
+  const [deleting, setDeleting] = useState(false)
   const [seo, setSeo] = useState<SeoValues>({
     metaTitleUa: "",
     metaTitleRu: "",
@@ -56,6 +67,13 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
         setContentRu(p.contentRu)
         setContentEn(p.contentEn)
         setIsActive(p.isActive)
+        setSettings({
+          showInHeader: p.showInHeader,
+          showInFooter: p.showInFooter,
+          sortOrder: p.sortOrder,
+          coverImage: p.coverImage ?? "",
+          pageType: p.pageType,
+        })
         setSeo(seoFromRecord(p))
       } catch (err) {
         if (!cancelled) {
@@ -85,6 +103,11 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
         contentRu,
         contentEn,
         isActive,
+        showInHeader: settings.showInHeader,
+        showInFooter: settings.showInFooter,
+        sortOrder: settings.sortOrder,
+        coverImage: settings.coverImage.trim() || null,
+        pageType: settings.pageType,
         ...seoToPayload(seo),
       })
       setSuccess("Сторінку збережено.")
@@ -92,6 +115,26 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
       setError(err instanceof ApiError ? err.message : "Не вдалося зберегти сторінку.")
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!page) return
+    const hard = !page.isSystem
+    const confirmMsg = hard
+      ? `Видалити сторінку «${page.titleUa || slug}» назавжди? Цю дію не можна скасувати.`
+      : `Сховати системну сторінку «${page.titleUa || slug}»? Її можна буде знову увімкнути пізніше.`
+    if (!window.confirm(confirmMsg)) return
+
+    setError(null)
+    setSuccess(null)
+    setDeleting(true)
+    try {
+      await adminDeletePage(slug, { hard })
+      router.push("/admin/pages")
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Не вдалося видалити сторінку.")
+      setDeleting(false)
     }
   }
 
@@ -182,9 +225,11 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
             </CardContent>
           </Card>
 
+          <PageSettingsFields value={settings} onChange={setSettings} />
+
           <SeoFields value={seo} onChange={setSeo} idPrefix="page-seo" />
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={saving}>
               <Save className="h-4 w-4" aria-hidden="true" />
               {saving ? "Збереження…" : "Зберегти"}
@@ -193,6 +238,16 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
               <Link href={`/${slug}`} target="_blank" rel="noopener noreferrer">
                 Переглянути сторінку
               </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="ml-auto"
+              disabled={deleting}
+              onClick={handleDelete}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              {deleting ? "Видалення…" : page?.isSystem ? "Сховати сторінку" : "Видалити сторінку"}
             </Button>
           </div>
         </form>
