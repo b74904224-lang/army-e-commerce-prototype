@@ -517,7 +517,7 @@ export const products: Product[] = [
     slug: "gymnastic-l0",
     ...CATEGORY_ROLL,
     name: "Gymnastic Mat L0 Army (1800×550×12 mm, Two-color)",
-    nameUa: "Килимок гімнасти��ний L0 Army (1800×550×12 мм, двокольоровий)",
+    nameUa: "Килимок гімнастичний L0 Army (1800×550×12 мм, двокольоровий)",
     nameRu: "Гимнастический коврик L0 Army (1800×550×12 мм, двухцветный)",
     price: 0,
     description:
@@ -645,7 +645,7 @@ export const products: Product[] = [
     slug: "seat-2section",
     ...CATEGORY_SEATS,
     name: "Field Seat Army in Cover, 2-Section Folding (300×400×12 mm x2, Pixel, Multicam)",
-    nameUa: "Сидін��я польове Army в чохлі 2х розкладне (300×400×12 мм х2, Піксель, Мультикам)",
+    nameUa: "Сидіння польове Army в чохлі 2х розкладне (300×400×12 мм х2, Піксель, Мультикам)",
     nameRu: "Сиденье полевое Army в чехле 2-х секционное (300×400×12 мм х2, Пиксель, Мультикам)",
     price: 0,
     description:

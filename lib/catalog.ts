@@ -551,7 +551,7 @@ export const products: Product[] = [
     ...CATEGORY_ROLL,
     name: "Field Insulated Sleeping Mat Army L1, Tactical Attachment (1900×600×12/15 mm, Black / Olive Green)",
     nameUa: "Килим спальний польовий ізоляційний Army L1 з тактичним кріпленням (1900×600×12/15 мм, Чорний / Olive Green)",
-    nameRu: "Спальный коврик полевой изоляционный Army L1 с тактическим крепление�� (1900×600×12/15 мм, Чёрный / Olive Green)",
+    nameRu: "Спальный коврик полевой изоляционный Army L1 с тактическим креплением (1900×600×12/15 мм, Чёрный / Olive Green)",
     price: 0,
     description:
       "The product range of Army L1 field insulated sleeping mats offers a wide variety in color, thickness, and attachment type. All products in this line feature a protective laminated surface, which significantly improves their performance.\n\nThe mats are available in two colors: Black and Olive Green. The increased thickness can be 12 mm or 15 mm. The attachment system is also available in two variants: standard military attachment and improved tactical attachment with an additional handle for convenient carrying or attachment to a backpack or body.\n\nDespite their larger dimensions and weight, these mats significantly increase comfort during long stays in field conditions.",
