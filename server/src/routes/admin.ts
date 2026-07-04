@@ -1336,3 +1336,203 @@ adminRouter.get("/status", requireAdmin, async (_req, res) => {
     recent: result.value.recent,
   })
 })
+
+/* --------------------------- Media Library --------------------------- */
+// CMS Phase 5. Uploads happen via POST /api/admin/uploads/media (uploads.ts).
+// These routes manage existing MediaAsset rows. Guarded by the `media`
+// permission via the path-prefix guard above.
+
+// GET /api/admin/media?folder=&includeArchived=
+adminRouter.get("/media", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return res.json({ media: [], source: "files" })
+  const includeArchived = req.query.includeArchived === "true"
+  const folder = typeof req.query.folder === "string" ? req.query.folder : undefined
+  const media = await listMedia({ includeArchived, folder })
+  res.json({ media, source: "database" })
+})
+
+const mediaUpdateSchema = z.object({
+  altUa: z.string().max(300).optional(),
+  altRu: z.string().max(300).optional(),
+  altEn: z.string().max(300).optional(),
+  isArchived: z.boolean().optional(),
+})
+
+// PATCH /api/admin/media/:id — edit alt text / archive flag.
+adminRouter.patch("/media/:id", requireAdmin, validateBody(mediaUpdateSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const updated = await updateMedia(req.params.id, req.body as z.infer<typeof mediaUpdateSchema>)
+  if (!updated) return res.status(404).json({ success: false, message: "Медіа не знайдено." })
+  await logAction(req.admin!.sub, "update", "media", req.params.id)
+  res.json({ media: updated })
+})
+
+// DELETE /api/admin/media/:id?hard=true — soft-archive by default; hard delete
+// removes the row AND the file from disk (Media Library files only).
+adminRouter.delete("/media/:id", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const hard = req.query.hard === "true"
+  const existing = await getMedia(req.params.id)
+  if (!existing) return res.status(404).json({ success: false, message: "Медіа не знайдено." })
+
+  if (hard) {
+    // Delete the physical file too. Path is derived strictly from our own
+    // MEDIA_UPLOADS_DIR + stored folder/filename, so it can never escape.
+    try {
+      const { MEDIA_UPLOADS_DIR, safeSlugFolder } = await import("../lib/uploads.js")
+      const nodePath = await import("node:path")
+      const { unlink } = await import("node:fs/promises")
+      const abs = nodePath.join(MEDIA_UPLOADS_DIR, safeSlugFolder(existing.folder), existing.filename)
+      if (abs.startsWith(MEDIA_UPLOADS_DIR)) await unlink(abs).catch(() => {})
+    } catch {
+      // ignore file-system errors; row deletion still proceeds
+    }
+    await deleteMediaRow(req.params.id)
+    await logAction(req.admin!.sub, "delete", "media", req.params.id, { hard: true })
+    return res.json({ success: true })
+  }
+
+  await archiveMedia(req.params.id)
+  await logAction(req.admin!.sub, "archive", "media", req.params.id)
+  res.json({ success: true })
+})
+
+/* --------------------------- Navigation ------------------------------ */
+// CMS Phase 5 menu builder. Guarded by the `navigation` permission.
+
+// GET /api/admin/navigation?placement=
+adminRouter.get("/navigation", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return res.json({ items: [], source: "files" })
+  const placement = typeof req.query.placement === "string" ? req.query.placement : undefined
+  const items = await listNavigation(placement)
+  res.json({ items, source: "database" })
+})
+
+const navItemSchema = z.object({
+  labelUa: z.string().max(120).default(""),
+  labelRu: z.string().max(120).default(""),
+  labelEn: z.string().max(120).default(""),
+  url: z.string().max(500).default("/"),
+  placement: z.enum(NAV_PLACEMENTS).default("HEADER"),
+  parentId: z.string().nullable().optional(),
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+  isActive: z.boolean().optional(),
+  openInNewTab: z.boolean().optional(),
+})
+
+// POST /api/admin/navigation — create a link.
+adminRouter.post("/navigation", requireAdmin, validateBody(navItemSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const item = await createNavigationItem(req.body as z.infer<typeof navItemSchema>)
+  if (!item) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "create", "navigation", item.id)
+  res.status(201).json({ item })
+})
+
+// PATCH /api/admin/navigation/:id — edit a link.
+adminRouter.patch(
+  "/navigation/:id",
+  requireAdmin,
+  validateBody(navItemSchema.partial()),
+  async (req, res) => {
+    const db = getPrisma()
+    if (!db) return dbUnavailable(res)
+    const item = await updateNavigationItem(req.params.id, req.body as Partial<z.infer<typeof navItemSchema>>)
+    if (!item) return res.status(404).json({ success: false, message: "Пункт меню не знайдено." })
+    await logAction(req.admin!.sub, "update", "navigation", req.params.id)
+    res.json({ item })
+  },
+)
+
+// DELETE /api/admin/navigation/:id
+adminRouter.delete("/navigation/:id", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const ok = await deleteNavigationItem(req.params.id)
+  if (!ok) return res.status(404).json({ success: false, message: "Пункт меню не знайдено." })
+  await logAction(req.admin!.sub, "delete", "navigation", req.params.id)
+  res.json({ success: true })
+})
+
+/* ---------------------------- Audit log ------------------------------ */
+// CMS Phase 5. Read-only view of AdminLog. Guarded by the `audit` permission
+// (ADMIN only).
+
+// GET /api/admin/audit-log?limit=&entityType=&action=
+adminRouter.get("/audit-log", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return res.json({ logs: [], source: "files" })
+  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500)
+  const entityType = typeof req.query.entityType === "string" ? req.query.entityType : undefined
+  const action = typeof req.query.action === "string" ? req.query.action : undefined
+
+  const result = await tryDb(async (d) => {
+    const where: Prisma.AdminLogWhereInput = {}
+    if (entityType) where.entityType = entityType
+    if (action) where.action = action
+    const [logs, admins] = await Promise.all([
+      d.adminLog.findMany({ where, orderBy: { createdAt: "desc" }, take: limit }),
+      d.user.findMany({
+        where: { role: { in: ["ADMIN", "MANAGER", "CONTENT_EDITOR", "ORDERS_MANAGER"] } },
+        select: { id: true, email: true, name: true },
+      }),
+    ])
+    const byId = new Map(admins.map((a) => [a.id, a]))
+    return logs.map((l) => ({
+      id: l.id,
+      action: l.action,
+      entityType: l.entityType,
+      entityId: l.entityId,
+      details: l.details,
+      createdAt: l.createdAt,
+      admin: l.adminUserId ? (byId.get(l.adminUserId) ?? null) : null,
+    }))
+  }, "admin.auditLog")
+
+  if (!result.ok) return res.json({ logs: [], source: "files" })
+  res.json({ logs: result.value, source: "database" })
+})
+
+/* ------------------------------ Backups ------------------------------ */
+// CMS Phase 5. Exports CMS-managed content (pages, navigation, media metadata,
+// settings) as a single JSON document for safekeeping. Read-only — never
+// touches products or orders. Guarded by the `backups` permission (ADMIN only).
+
+// GET /api/admin/backups/export
+adminRouter.get("/backups/export", requireAdmin, async (_req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await tryDb(async (d) => {
+    const [pages, navigation, media, settings] = await Promise.all([
+      d.sitePage.findMany({ orderBy: { sortOrder: "asc" } }),
+      d.navigationItem.findMany({ orderBy: [{ placement: "asc" }, { sortOrder: "asc" }] }),
+      d.mediaAsset.findMany({ where: { isArchived: false }, orderBy: { createdAt: "desc" } }),
+      d.siteSetting.findMany().catch(() => []),
+    ])
+    return { pages, navigation, media, settings }
+  }, "admin.backup.export")
+  if (!result.ok) return dbUnavailable(res)
+
+  const payload = {
+    version: 1,
+    kind: "cms-backup",
+    exportedAt: new Date().toISOString(),
+    ...result.value,
+  }
+  await logAction(_req.admin!.sub, "export", "backup", undefined, {
+    pages: result.value.pages.length,
+    navigation: result.value.navigation.length,
+    media: result.value.media.length,
+  })
+  res.setHeader("Content-Type", "application/json")
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="cms-backup-${new Date().toISOString().slice(0, 10)}.json"`,
+  )
+  res.send(JSON.stringify(payload, null, 2))
+})
