@@ -232,6 +232,14 @@ const SEAT_STANDARD_PLUS_IMAGES = FS_SEAT("field-seat-standard-plus", [
   "gallery-00053.webp",
   "gallery-00055.webp",
 ])
+// Per-cover galleries for the standard seats (mirror of lib/catalog.ts) so the
+// Піксель / Мультикам switch shows only the matching cover photos.
+// Standard: 00059/00060 = Pixel, 00061 = Multicam.
+const SEAT_STD_PIXEL = FS_SEAT("field-seat-standard", ["gallery-00059.webp", "gallery-00060.webp"])
+const SEAT_STD_MULTICAM = FS_SEAT("field-seat-standard", ["gallery-00061.webp"])
+// Standard+: 00051/00052 = Pixel, 00053/00055 = Multicam.
+const SEAT_STD_PLUS_PIXEL = FS_SEAT("field-seat-standard-plus", ["gallery-00052.webp", "gallery-00051.webp"])
+const SEAT_STD_PLUS_MULTICAM = FS_SEAT("field-seat-standard-plus", ["gallery-00053.webp", "gallery-00055.webp"])
 const SEAT_INSULATED_IMAGES = FS_SEAT("field-seat-insulated", [
   // Exact client-specified gallery: preview-00256 primary, gallery-00257 second.
   // gallery-00140 and the white/studio shots (gallery-00064 / 00063) are not used.
@@ -258,10 +266,10 @@ const SEAT_INSULATED_L2_IMAGES = FS_SEAT("field-seat-insulated-l2", [
 
 /* ---------------- Sleeping bags (Спальні мішки Army) — mirror of lib/catalog.ts --------------- */
 // 6 temperature-rated models sharing size (LARGE/MEDIUM/SMALL) + color
-// (Сірий/Зелений) variants. Colorway galleries (variantImages) are a frontend
-// concern handled in lib/catalog.ts; here we only expose the selectable variants
-// so cart/order payloads carry the chosen size and color. Green studio photos are
-// the default catalog gallery (no orange photos exist in the client archive).
+// (Сірий/Зелений) variants. Green studio photos are the default catalog gallery;
+// per-color galleries are exposed via variantImages (gray → gray photos,
+// green → green photos) so the API-served DB products switch colorways correctly
+// without mixing — mirror of lib/catalog.ts.
 const CATEGORY_SLEEPING_BAGS = {
   category: "sleeping-bags",
   categoryUa: "Спальні мішки Army",
@@ -269,6 +277,9 @@ const CATEGORY_SLEEPING_BAGS = {
 }
 const SB_GREEN_IMAGES = ["main.webp", ...Array.from({ length: 9 }, (_, i) => `gallery-${i + 1}.webp`)].map(
   (f) => `/images/products-real/sleeping-bags/green/${f}`,
+)
+const SB_GRAY_IMAGES = ["main.webp", ...Array.from({ length: 12 }, (_, i) => `gallery-${i + 1}.webp`)].map(
+  (f) => `/images/products-real/sleeping-bags/gray/${f}`,
 )
 const VARIANT_SB_SIZE: ProductVariantGroup = {
   id: "size",
@@ -339,6 +350,10 @@ function makeSleepingBag(opts: { id: string; slug: string; code: string; temp: s
     isNew: true,
     inStock: true,
     variants: [VARIANT_SB_SIZE, VARIANT_SB_COLOR],
+    variantImages: {
+      gray: SB_GRAY_IMAGES,
+      green: SB_GREEN_IMAGES,
+    },
   }
 }
 
@@ -437,6 +452,10 @@ export const products: Product[] = [
     isNew: true,
     inStock: true,
     variants: [VARIANT_COLOR_BLACK_OLIVE, VARIANT_THICKNESS_12_15],
+    variantImages: {
+      black: VG_L1_STD_BLACK,
+      "olive-green": VG_L1_STD_OLIVE,
+    },
   },
 
   // 3 — Army L1 sleeping mat, tactical attachment (roll-mats)
@@ -453,7 +472,7 @@ export const products: Product[] = [
     descriptionUa:
       "Товарний асортимент спальних польових ізоляційних килимів Army L1 має широку варіацію за кольором, товщиною та видом кріплення. Усі вироби цього асортименту мають захисну ламіновану поверхню, що суттєво підвищує їх експлуатаційні властивості.\n\nВироби представлені у двох кольорах: Чорному та Olive Green. Збільшена товщина килимів може бути 12 або 15 мм. Кріплення також доступне у двох варіантах: стандартне армійське та покращене тактичне кріплення з додатковою ручкою для зручного перенесення або кріплення до рюкзака чи тулуба.\n\nНезважаючи на більші габарити та вагу, ці килими значно покращують комфорт при тривалому перебуванні людини в польових умовах.",
     descriptionRu:
-      "Товарный ассортимент спальных полевых изоляционных ковриков Army L1 отличается широким выбором по цвету, толщине и типу крепления. Все изделия данной линейки имеют защитную ламинированную поверхность, что существенно повышает их эксплуатационные свойства.\n\nИзделия представлены в двух цветах: чёрном и Olive Green. Увеличенная толщина ковриков может быть 12 или 15 мм. Крепление также доступно в двух вариантах: стандарт��ое армейское и улучшенное тактическое крепление с дополнительной ручкой для удобного переноса или крепления к рюкзаку или телу.\n\nНесмотря на большие габариты и вес, эти коврики значительно повышают комфорт при длительном пребывании человека в полевых условиях.",
+      "Товарный ассортимент спальных полевых изоляционных ковриков Army L1 отличается широким выбором по цвету, толщине и типу крепления. Все изделия данной линейки имеют защитную ламинированную поверхность, что существенно повышает их эксплуатационные свойства.\n\nИзделия представлены в д��ух цветах: чёрном и Olive Green. Увеличенная толщина ковриков может быть 12 или 15 мм. Крепление также доступно в двух вариантах: стандарт��ое армейское и улучшенное тактическое крепление с дополнительной ручкой для удобного переноса или крепления к рюкзаку или телу.\n\nНесмотря на большие габариты и вес, эти коврики значительно повышают комфорт при длительном пребывании человека в полевых условиях.",
     specifications: {
       "Size": "1900×600×12/15 mm",
       "Color": "Black / Olive Green",
@@ -481,6 +500,10 @@ export const products: Product[] = [
     images: ROLL_IMAGES_L1_TACTICAL,
     inStock: true,
     variants: [VARIANT_COLOR_BLACK_OLIVE, VARIANT_THICKNESS_12_15],
+    variantImages: {
+      black: VG_L1_TAC_BLACK,
+      "olive-green": VG_L1_TAC_OLIVE,
+    },
   },
 
   // 4 — Army L1 sleeping mat in Multicam / Pixel baul cover (roll-mats)
@@ -538,6 +561,10 @@ export const products: Product[] = [
     isNew: true,
     inStock: true,
     variants: [VARIANT_RUG_COLOR_BLACK_OLIVE, VARIANT_COVER_MULTICAM_PIXEL],
+    variantImages: {
+      multicam: VG_L1_COVER_MULTICAM,
+      pixel: VG_L1_COVER_PIXEL,
+    },
   },
 
   // 5 — Gymnastic mat L0 (roll-mats)
@@ -576,7 +603,7 @@ export const products: Product[] = [
       "Лента": "Эластичная полиэфирная, 30 мм, толщина 1,2 мм, плотность 25 г/м.п.",
       "Пружинность": "22 параллельные силиконовые резинки",
     },
-    images: ROLL_IMAGES_L0,
+    images: GYM_MAT_L0_IMAGES,
     inStock: true,
     variants: [VARIANT_GYM_COLOR],
   },
@@ -638,7 +665,7 @@ export const products: Product[] = [
     descriptionUa:
       "Матрац польовий розкладний призначений для стаціонарного тривалого перебування в польових умовах — для відпочинку в наметах, на похідних ліжках або просто на землі; також може застосовуватися під час польових стрільб або навіть як плавучий засіб. Завдяки в��донепроникним властивостям матрац можна класти на будь-яку вологу поверхню, при цьому тіло залишається на сухій поверхні, а виріб швидко висихає, оскільки волога не проникає всередину. Матрац складається з трьох основних секцій, одна з яких має дві додаткові секції для формування подушки; усі секції оснащені водозахисними блискавками, що дозволяє замінити наповнювач або випрати чохол. Обладнаний пе��еносними ручками та системою кріплень для швидкого фіксування. Наповнювач Monoisol HD надає підвищену щільність, теплоізоляцію та пружність, завдяки чому матрац можна використовувати для облаштування підлоги в спальних наметах.",
     descriptionRu:
-      "Полевой раскладной матрас предназначен для стационарного длительного пребывания в полевых условиях — для отдыха в палатках, на походных кроватях или прямо на земле; также может применяться во время полевых стрельб или даже в качестве плавсредства. Благодаря водонепроницаемым свойствам матрас можно класть на любую влажную поверхность, при этом тело остаётся на сухой поверхности, а изделие быстро сохнет, так как влага не проникает внутрь. Матрас состоит из трёх основных секций, одна из которых имеет две дополнительные секции для формирования подушки; все секции оснащены влагозащитными молниями, что позволяет заменить наполнитель или постирать чехол. Оборудован переносными ручками и системой креплений для быстрой фиксации. Наполнитель Monoisol HD придаёт повышенную плотность, теплоизоляцию и упругость, благодаря чему матрас можно использовать для обустройства пола в спальных палатках.",
+      "Полевой раскладной матрас предназначен для стационарного длительного пребывания в полевых условиях — для отдыха в палатках, на походных кроватях или прямо на земле; также может применяться во время полевых стрельб или даже в качестве плавсредства. Благодаря водонепроницаемым свойствам матрас можно класть на любую влажную поверхность, при этом тело остаётся на сухой поверхности, а изделие быстро сохнет, так как влага не проникает внутрь. Матрас состоит из трёх основных секций, одна из которых имеет две ��ополнительные секции для формирования подушки; все секции оснащены влагозащитными молниями, что позволяет заменить наполнитель или постирать чехол. Оборудован переносными ручками и системой креплений для быстрой фиксации. Наполнитель Monoisol HD придаёт повышенную плотность, теплоизоляцию и упругость, благодаря чему матрас можно использовать для обустройства пола в спальных палатках.",
     specifications: {
       "Size": "2000×600×50 mm",
       "Color": "Green khaki",
@@ -680,7 +707,7 @@ export const products: Product[] = [
     description:
       "Designed for professionals, this seat meets high quality standards and offers wide functionality. It consists of two sections which, when unfolded, form a comfortable small rectangular mat, isolating a much larger body area from cold and moisture. It is attached using straps and buttons to a tactical belt or any MOLLE-compatible belt; fastex buckles allow quick attachment and removal, and the height is adjustable. The set includes a universal strap with two loop tapes for quick fixation on any side. The cover is made of durable, wear-resistant fabric. Each section is 12 mm thick, so joined together the total thickness is 24 mm. The filling has enhanced density and thermal insulation and is completely non-absorbent.",
     descriptionUa:
-      "Виріб призначений для професіоналів, відповідає високим стандартам якості та забезпечує широкий функціонал використання. Сидіння складається з двох секцій, які при розгортанні утворюють зручний невеликий килимок прямокутної форми, що дозволяє ізолювати значно більшу площу тіла від холоду та вологи. Кріплення здійснюється за допомогою строп і кнопок на тактичний пояс або будь-який ремінь з систе��ою MOLLE; фастекси дозволяють швидко пристібати та знімати сидіння, висота кріплення регулюється. У комплекті є універсальний ремінь з двома стрічками-петельками для швидкої фіксації на будь-якій стороні. Чохол виготовлений з міцної тканини, стійкої до зносу. Кожна секція м��є товщину 12 мм, тому при з'єднанні двох секцій загальна товщина становить 24 мм. Наповнювач має підвищені характеристики щільності та теплоізоляції, а також повністю не вбирає вологу.",
+      "Виріб призначений для професіоналів, відповідає високим стандартам якості та забезпечує широкий функціонал використання. Сидіння складається з двох секцій, які при розгортанні утворюють зручний невеликий килимок прямокутної ф��рми, що дозволяє ізолювати значно більшу площу тіла від холоду та вологи. Кріплення здійснюється за допомогою строп і кнопок на тактичний пояс або будь-який ремінь з систе��ою MOLLE; фастекси дозволяють швидко пристібати та знімати сидіння, висота кріплення регулюється. У комплекті є універсальний ремінь з двома стрічками-петельками для швидкої фіксації на будь-якій стороні. Чохол виготовлений з міцної тканини, стійкої до зносу. Кожна секція м��є товщину 12 мм, тому при з'єднанні двох секцій загальна товщина становить 24 мм. Наповнювач має підвищені характеристики щільності та теплоізоляції, а також повністю не вбирає вологу.",
     descriptionRu:
       "Изделие предназна��ено для профессионалов, соответствует высоким стандартам качества и обеспечивает широкий функционал использования. Сиденье состоит из двух секций, которые при разворачивании образуют удобный небольшой коврик прямоугольной формы, что позволяет изолировать значительно большую площадь тела от холода и влаги. Крепление осуществляется с помощью строп и кнопок на тактически�� пояс или любой ремень с системой MOLLE; фастексы позволяют быстро пристёгивать и снимать сиденье, высота крепления регулируетс��. В комплекте имеется универсальный ремень с двумя петельками для быстрой фиксации на любой стороне. Чехол изготовлен из прочной ткани, устойчивой к износу. Каждая секция имеет толщину 12 мм, поэтому при соединении двух секций общая толщина составляет 24 мм. Наполнитель обладает повышенными характеристиками плотности и теплоизоляции, а также полностью не впитывает влагу.",
     specifications: {
@@ -747,7 +774,7 @@ export const products: Product[] = [
       "Колір": "Мультикам, Піксель",
       "Стрічка": "Поліпропіленова, 25 мм",
       "Фастекс": "30 мм, темно-зелений",
-      "Кріплення": "Система MOLLE",
+      "Кріплення": "Си��тема MOLLE",
     },
     specificationsRu: {
       "Размер": "300×400×20 мм",
@@ -805,6 +832,10 @@ export const products: Product[] = [
     images: SEAT_STANDARD_IMAGES,
     inStock: true,
     variants: [VARIANT_COVER_PIXEL_MULTICAM],
+    variantImages: {
+      pixel: SEAT_STD_PIXEL,
+      multicam: SEAT_STD_MULTICAM,
+    },
   },
 
   // 11 — Field seat standard+ (field-seats)
@@ -852,6 +883,10 @@ export const products: Product[] = [
     images: SEAT_STANDARD_PLUS_IMAGES,
     inStock: true,
     variants: [VARIANT_COVER_PIXEL_MULTICAM],
+    variantImages: {
+      pixel: SEAT_STD_PLUS_PIXEL,
+      multicam: SEAT_STD_PLUS_MULTICAM,
+    },
   },
 
   // 12 — Insulated field seat (field-seats)
@@ -866,7 +901,7 @@ export const products: Product[] = [
     description:
       "This product is an improved version of the standard field seat due to increased thickness, larger coverage area, higher density and a reinforced attachment system. The seat has protective lamination layers on both sides, which significantly enhances its performance. It is a great helper during long stays in field conditions on hiking trips or when performing professional tasks in the open air.",
     descriptionUa:
-      "Даний виріб є покращеною моделлю стандартного польового сидіння завдяки збільшеній товщині, більшій площі покриття, вищій щільності та посиленій системі кріплення. Сидіння має захисні шари ламінації з двох сторін, що значно підвищує його експлуатаційні властивості. Такий виріб стане у пригоді при тривалому пе��ебуванні в польових умовах туристичного походу або при виконанні професійних завдань просто неба.",
+      "Даний виріб є покращеною моделлю стандартного польового сидіння завдяки збільшеній товщині, більшій площі покриття, вищій щільності та посиленій системі кріплення. Сидіння має з��хисні шари ламінації з двох сторін, що значно підвищує його експлуатаційні властивості. Такий виріб стане у пригоді при тривалому пе��ебуванні в польових умовах туристичного походу або при виконанні професійних завдань просто неба.",
     descriptionRu:
       "Данное изделие является улучшенной моделью стандартного полевого сиденья за счёт увеличенной толщ��ны, большей площади покрытия, повышенной плотности и усиленной системы крепления. Сиденье имеет защитные слои ламинации с двух сторон, что значительно повышает его эксплуатационные свойства. Т��кое изделие станет отличным помощником при длительном пребывании в полевых условиях туристического похода или при выполнении профессиональных задач под открытым небом.",
     specifications: {
