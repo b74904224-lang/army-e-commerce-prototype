@@ -25,6 +25,37 @@ export interface SitePageContent {
   metaDescriptionRu: string | null
   metaDescriptionEn: string | null
   isActive: boolean
+  showInHeader?: boolean
+  showInFooter?: boolean
+  sortOrder?: number
+  coverImage?: string | null
+  pageType?: "DEFAULT" | "LANDING" | "INFO"
+  isSystem?: boolean
+}
+
+/** A page surfaced in the header/footer navigation. */
+export interface NavPage {
+  slug: string
+  titleUa: string
+  titleRu: string
+  titleEn: string
+  showInHeader: boolean
+  showInFooter: boolean
+  sortOrder: number
+}
+
+/**
+ * Fetches the manager-controlled navigation pages (header/footer). Returns an
+ * empty list while loading or when the API is unavailable, so the storefront's
+ * built-in navigation always renders regardless of backend state.
+ */
+export function useNavPages(): { pages: NavPage[]; isLoading: boolean } {
+  const { data, isLoading } = useSWR<{ pages: NavPage[] }>(
+    isApiConfigured ? "/api/pages/nav" : null,
+    swrFetcher,
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+  return { pages: data?.pages ?? [], isLoading }
 }
 
 /**

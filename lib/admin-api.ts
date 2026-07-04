@@ -274,9 +274,16 @@ export interface AdminSitePage {
   metaDescriptionRu: string | null
   metaDescriptionEn: string | null
   isActive: boolean
+  showInHeader: boolean
+  showInFooter: boolean
+  sortOrder: number
+  coverImage: string | null
+  pageType: "DEFAULT" | "LANDING" | "INFO"
+  /** True for built-in system pages (about, contacts, ...) — cannot be deleted. */
+  isSystem: boolean
 }
 
-export type AdminSitePageInput = Partial<Omit<AdminSitePage, "slug">>
+export type AdminSitePageInput = Partial<Omit<AdminSitePage, "slug" | "isSystem">>
 
 export interface AdminSiteSettings {
   phone: string
@@ -467,6 +474,26 @@ export async function adminUpdatePage(slug: string, input: AdminSitePageInput): 
     body: input,
   })
   return data.page
+}
+
+/** Creates a NEW manager page. The backend rejects reserved/duplicate slugs. */
+export async function adminCreatePage(
+  input: AdminSitePageInput & { slug: string },
+): Promise<AdminSitePage> {
+  const data = await adminRequest<{ page: AdminSitePage }>("/api/admin/pages", {
+    method: "POST",
+    body: input,
+  })
+  return data.page
+}
+
+/**
+ * Archives (soft-hides) a page by default; pass { hard: true } to permanently
+ * remove a manager-created page. System pages can only be hidden.
+ */
+export async function adminDeletePage(slug: string, opts: { hard?: boolean } = {}): Promise<void> {
+  const query = opts.hard ? "?hard=true" : ""
+  await adminRequest(`/api/admin/pages/${slug}${query}`, { method: "DELETE" })
 }
 
 /* ----------------------------- Settings ------------------------------ */

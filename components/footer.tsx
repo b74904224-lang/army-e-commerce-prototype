@@ -2,7 +2,7 @@
 
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
-import { useSiteSettings } from "@/lib/use-site-content"
+import { useSiteSettings, useNavPages } from "@/lib/use-site-content"
 import Link from "next/link"
 import { Instagram, Facebook, Send, Mail, Phone, MapPin } from "lucide-react"
 
@@ -61,6 +61,12 @@ export function Footer() {
   const { language } = useStore()
   const t = translations[language]
   const { settings } = useSiteSettings()
+
+  // Manager-created pages flagged for the footer (empty when API is off).
+  const { pages: navPages } = useNavPages()
+  const footerPages = navPages.filter((p) => p.showInFooter)
+  const navTitle = (p: (typeof navPages)[number]) =>
+    (language === "ua" ? p.titleUa : language === "ru" ? p.titleRu : p.titleEn) || p.titleUa || p.slug
 
   // DB-managed values with graceful fallbacks.
   const phone = settings?.phone?.trim() || "+380 (50) 123-45-67"
@@ -189,6 +195,16 @@ export function Footer() {
                   {t.contact}
                 </Link>
               </li>
+              {footerPages.map((p) => (
+                <li key={p.slug}>
+                  <Link
+                    href={routes.page(p.slug)}
+                    className="text-background/70 hover:text-background transition-colors"
+                  >
+                    {navTitle(p)}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 

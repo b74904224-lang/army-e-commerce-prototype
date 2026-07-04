@@ -25,6 +25,8 @@ export const routes = {
   newArrivals: "/new-arrivals",
   category: (id: string) => `/catalog/${id}`,
   product: (slug: string) => `/product/${slug}`,
+  /** A manager-created CMS page served at a root-level URL, e.g. /wholesale. */
+  page: (slug: string) => `/${slug}`,
   cart: "/cart",
   checkout: "/checkout",
   about: "/about",

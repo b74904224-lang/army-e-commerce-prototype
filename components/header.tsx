@@ -3,6 +3,7 @@
 import { Search, User, Heart, ShoppingBag, Menu, X, LogOut, LayoutDashboard } from "lucide-react"
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
+import { useNavPages } from "@/lib/use-site-content"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
@@ -30,6 +31,12 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const t = translations[language]
+
+  // Manager-created pages flagged for the header nav (empty when API is off).
+  const { pages: navPages } = useNavPages()
+  const headerPages = navPages.filter((p) => p.showInHeader)
+  const navTitle = (p: (typeof navPages)[number]) =>
+    (language === "ua" ? p.titleUa : language === "ru" ? p.titleRu : p.titleEn) || p.titleUa || p.slug
 
   const closeMobile = () => setMobileMenuOpen(false)
 
@@ -94,6 +101,15 @@ export function Header() {
             >
               {t.blog}
             </Link>
+            {headerPages.map((p) => (
+              <Link
+                key={p.slug}
+                href={routes.page(p.slug)}
+                className="text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide"
+              >
+                {navTitle(p)}
+              </Link>
+            ))}
           </nav>
 
           {/* Right side actions */}
@@ -283,6 +299,16 @@ export function Header() {
               >
                 {t.blog}
               </Link>
+              {headerPages.map((p) => (
+                <Link
+                  key={p.slug}
+                  href={routes.page(p.slug)}
+                  onClick={closeMobile}
+                  className="text-left text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide py-2"
+                >
+                  {navTitle(p)}
+                </Link>
+              ))}
 
               {/* Account links */}
               <div className="pt-2 border-t border-border flex flex-col gap-2">

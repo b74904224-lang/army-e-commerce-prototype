@@ -198,9 +198,18 @@ model SitePage {
   metaDescriptionRu String?
   metaDescriptionEn String?
   isActive          Boolean  @default(true)
+  // Navigation + presentation controls for manager-created pages.
+  // ADDITIVE + OPTIONAL: safe defaults keep existing rows and the storefront
+  // behaving exactly as before when these are untouched.
+  showInHeader      Boolean  @default(false)
+  showInFooter      Boolean  @default(false)
+  sortOrder         Int      @default(0)
+  coverImage        String?
+  pageType          String   @default("DEFAULT") // DEFAULT | LANDING | INFO
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
+  @@index([isActive])
   @@map("site_pages")
 }
 
