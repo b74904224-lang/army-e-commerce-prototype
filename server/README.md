@@ -98,12 +98,26 @@ dedicated repair script, which pushes the canonical values from
 ```bash
 cd server
 
-# 1) Dry-run (default) — prints exactly what WOULD change, writes nothing:
+# 1) Dry-run (default) — prints exactly what WOULD change, writes nothing.
+#    Prints full old/new image arrays so you can confirm which stray photos
+#    are removed:
 pnpm repair:product-media
 
 # 2) Apply the changes for real:
 pnpm repair:product-media -- --apply
+
+# 3) Repair only specific products (safe, targeted):
+pnpm repair:product-media -- --only=field-mattress,seat-standard --apply
 ```
+
+> Run this against the **production** database (set `DATABASE_URL` in the
+> server's environment). Galleries that look wrong on the live site but correct
+> in code mean the DB still holds stale rows — this script fixes exactly that.
+
+Before touching the DB, the script runs a **read-only preflight** over the file
+catalog (no database needed). It fails fast if any canonical image is missing on
+disk, or if the field mattress / field seats reference a photo from another
+product's folder — the exact class of bug that causes mixed galleries.
 
 The repair script is intentionally minimal. It only ever writes:
 
