@@ -99,5 +99,5 @@ const content: InfoPageContent = {
 }
 
 export default function PrivacyPolicyRoute() {
-  return <InfoPage content={content} />
+  return <InfoPage content={content} slug="privacy-policy" />
 }

@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ImageUploadButton } from "./image-upload-button"
+import { SeoFields, seoToPayload, seoFromRecord, type SeoValues } from "./seo-fields"
 import { ImageOff, X } from "lucide-react"
 
 interface CategoryFormProps {
@@ -51,6 +52,7 @@ export function CategoryForm({ category }: CategoryFormProps) {
   const [image, setImage] = useState<string | null>(category?.image ?? null)
   const [isActive, setIsActive] = useState(category?.isActive ?? true)
   const [sortOrder, setSortOrder] = useState(String(category?.sortOrder ?? 0))
+  const [seo, setSeo] = useState<SeoValues>(seoFromRecord(category ?? {}))
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -81,6 +83,7 @@ export function CategoryForm({ category }: CategoryFormProps) {
       image: image,
       isActive,
       sortOrder: Number.parseInt(sortOrder, 10) || 0,
+      ...seoToPayload(seo),
     }
 
     setSaving(true)
@@ -247,6 +250,8 @@ export function CategoryForm({ category }: CategoryFormProps) {
           />
         </CardContent>
       </Card>
+
+      <SeoFields value={seo} onChange={setSeo} idPrefix="category-seo" />
 
       <div className="flex justify-end gap-2">
         <Button asChild variant="outline" className="bg-transparent">

@@ -5,14 +5,27 @@ import { usePathname, useRouter } from "next/navigation"
 import { adminLogout } from "@/lib/admin-api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { LayoutDashboard, Package, FolderTree, ShoppingCart, Users, LogOut } from "lucide-react"
+import {
+  LayoutDashboard,
+  Package,
+  FolderTree,
+  ShoppingCart,
+  Users,
+  LogOut,
+  Sparkles,
+  FileText,
+  Settings,
+} from "lucide-react"
 
 const LINKS = [
   { href: "/admin", label: "Огляд", icon: LayoutDashboard },
   { href: "/admin/products", label: "Товари", icon: Package },
+  { href: "/admin/new-arrivals", label: "Новинки", icon: Sparkles },
   { href: "/admin/categories", label: "Категорії", icon: FolderTree },
   { href: "/admin/orders", label: "Замовлення", icon: ShoppingCart },
+  { href: "/admin/pages", label: "Сторінки", icon: FileText },
   { href: "/admin/users", label: "Користувачі", icon: Users },
+  { href: "/admin/settings", label: "Налаштування", icon: Settings },
 ]
 
 export function AdminNav({ email }: { email: string | null }) {

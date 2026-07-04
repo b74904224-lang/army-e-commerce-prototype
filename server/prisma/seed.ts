@@ -96,6 +96,15 @@ function slugToTitle(slug: string): string {
     .join(" ")
 }
 
+// Standard site sections that must always exist even before any product uses
+// them. Slugs mirror the storefront's URLs so existing links never break.
+const STANDARD_CATEGORIES: { slug: string; titleUa: string; titleRu: string }[] = [
+  { slug: "roll-mats", titleUa: "Каремати рулонні Army", titleRu: "Каремати рулонні Army" },
+  { slug: "folding-mats", titleUa: "Каремати та матраци розкладні Army", titleRu: "Каремати та матраци розкладні Army" },
+  { slug: "field-seats", titleUa: "Сидіння польові Army", titleRu: "Сидіння польові Army" },
+  { slug: "sleeping-bags", titleUa: "Спальні мішки Army", titleRu: "Спальні мішки Army" },
+]
+
 async function seedCategories() {
   // Collect distinct category slugs from the file catalog, preserving the order
   // in which they first appear and capturing their localized labels.
@@ -104,6 +113,10 @@ async function seedCategories() {
     if (p.category && !seen.has(p.category)) {
       seen.set(p.category, { titleUa: p.categoryUa, titleRu: p.categoryRu })
     }
+  }
+  // Ensure the standard sections exist even if no product references them yet.
+  for (const c of STANDARD_CATEGORIES) {
+    if (!seen.has(c.slug)) seen.set(c.slug, { titleUa: c.titleUa, titleRu: c.titleRu })
   }
 
   let created = 0
@@ -150,9 +163,37 @@ async function seedAdmin() {
   console.log(`[seed] Admin account ready for ${email}.`)
 }
 
+// Canonical editable pages. Rows are created empty (isActive=true) so the
+// storefront keeps using its bundled fallback copy until a manager edits them.
+const STANDARD_PAGES: { slug: string; titleUa: string; titleRu: string; titleEn: string }[] = [
+  { slug: "about", titleUa: "Про бренд", titleRu: "О бренде", titleEn: "About" },
+  { slug: "contacts", titleUa: "Контакти", titleRu: "Контакты", titleEn: "Contacts" },
+  { slug: "delivery-payment", titleUa: "Доставка і оплата", titleRu: "Доставка и оплата", titleEn: "Delivery & Payment" },
+  { slug: "returns", titleUa: "Повернення", titleRu: "Возврат", titleEn: "Returns" },
+  { slug: "privacy-policy", titleUa: "Політика конфіденційності", titleRu: "Политика конфиденциальности", titleEn: "Privacy Policy" },
+]
+
+async function seedPages() {
+  let created = 0
+  let kept = 0
+  for (const page of STANDARD_PAGES) {
+    const existing = await prisma.sitePage.findUnique({ where: { slug: page.slug } })
+    await prisma.sitePage.upsert({
+      where: { slug: page.slug },
+      create: { slug: page.slug, titleUa: page.titleUa, titleRu: page.titleRu, titleEn: page.titleEn },
+      // Never overwrite manager edits on re-run.
+      update: {},
+    })
+    if (existing) kept++
+    else created++
+  }
+  console.log(`[seed] Pages: ${created} created, ${kept} preserved (total ${STANDARD_PAGES.length}).`)
+}
+
 async function main() {
   await seedProducts()
   await seedCategories()
+  await seedPages()
   await seedAdmin()
 }
 

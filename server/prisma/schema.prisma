@@ -78,6 +78,13 @@ model Category {
   image         String?
   isActive      Boolean  @default(true)
   sortOrder     Int      @default(0)
+  // Optional SEO overrides. Empty => storefront falls back to title/description.
+  metaTitleUa       String?
+  metaTitleRu       String?
+  metaTitleEn       String?
+  metaDescriptionUa String?
+  metaDescriptionRu String?
+  metaDescriptionEn String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -106,11 +113,23 @@ model Product {
   specs          Json      @default("{}")
   isActive       Boolean   @default(true)
   sortOrder      Int       @default(0)
+  // "New arrivals" management. isNew flags the product for the homepage block;
+  // newSortOrder controls its position inside that block.
+  isNew          Boolean   @default(false)
+  newSortOrder   Int       @default(0)
+  // Optional SEO overrides. Empty => storefront falls back to title/description.
+  metaTitleUa       String?
+  metaTitleRu       String?
+  metaTitleEn       String?
+  metaDescriptionUa String?
+  metaDescriptionRu String?
+  metaDescriptionEn String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   @@index([category])
   @@index([isActive])
+  @@index([isNew])
   @@map("products")
 }
 
@@ -125,6 +144,8 @@ model Order {
   deliveryCity    String?
   deliveryAddress String?
   comment         String?
+  // Internal note left by a manager in the admin (never shown to customers).
+  adminComment    String?
   status          OrderStatus @default(NEW)
   totalMode       TotalMode   @default(REQUEST)
   totalAmount     Float?
@@ -156,6 +177,42 @@ model OrderItem {
 
   @@index([orderId])
   @@map("order_items")
+}
+
+// Editable content page (About, Contacts, Delivery, Returns, Privacy, ...).
+// ADDITIVE + OPTIONAL: the storefront keeps its bundled static copy as the
+// fallback whenever a row is missing / the DB is unreachable.
+model SitePage {
+  id                String   @id @default(cuid())
+  slug              String   @unique
+  titleUa           String   @default("")
+  titleRu           String   @default("")
+  titleEn           String   @default("")
+  contentUa         String   @default("")
+  contentRu         String   @default("")
+  contentEn         String   @default("")
+  metaTitleUa       String?
+  metaTitleRu       String?
+  metaTitleEn       String?
+  metaDescriptionUa String?
+  metaDescriptionRu String?
+  metaDescriptionEn String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("site_pages")
+}
+
+// Simple key/value store for global site settings (contacts, socials, ...).
+// ADDITIVE + OPTIONAL: the storefront uses hardcoded fallbacks when a key is
+// absent or the DB is unreachable.
+model SiteSetting {
+  key       String   @id
+  value     String   @default("")
+  updatedAt DateTime @updatedAt
+
+  @@map("site_settings")
 }
 
 model AdminLog {

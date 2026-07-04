@@ -41,8 +41,10 @@ export function ProductsGrid({ type }: ProductsGridProps) {
   const { products } = useProducts()
   const t = translations[language]
 
-  const filteredProducts = type === "new" 
-    ? products.filter(p => p.isNew) 
+  const filteredProducts = type === "new"
+    ? products
+        .filter((p) => p.isNew)
+        .sort((a, b) => (a.newSortOrder ?? 0) - (b.newSortOrder ?? 0))
     : products.slice(0, 4)
 
   const getName = (product: Product) => {

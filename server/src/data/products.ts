@@ -44,6 +44,8 @@ export interface Product {
   specificationsRu: Record<string, string>
   images: string[]
   isNew?: boolean
+  /** Position of this product inside the homepage "New Arrivals" block. */
+  newSortOrder?: number
   inStock: boolean
   /** Optional selectable variants (color, thickness, cover, ...). Mirror of lib/catalog.ts. */
   variants?: ProductVariantGroup[]
@@ -444,7 +446,7 @@ export const products: Product[] = [
       "Цвет": "Чёрный / Olive Green",
       "Поверхность": "Ламинированная",
       "Лента": "Полипропиленовая, тёмно-зелёная, 25 мм и 20 мм, толщина 2,5 мм, плотность 13,2 и 10,5 г/м.п.",
-      "Фастекс": "20 мм, тёмно-зелёный",
+      "Фа��текс": "20 мм, тёмно-зелёный",
       "Пряжки": "3-х и 2-х щелевые, тёмно-зелёные",
     },
     images: ROLL_IMAGES_L1_TACTICAL,
@@ -744,7 +746,7 @@ export const products: Product[] = [
     description:
       "The standard covered field seat has high thermal insulation properties and, thanks to the durable cover, will serve for many years. The cover fabric is available in three colors: Multicam, Pixel or dark green, and is equipped with a flap that allows replacing the filling or washing the cover. The product also has stronger elastic fixing straps and a reliable fastex buckle. If the filling wears out, you can order a new one or cut it yourself from 12 mm foam polyethylene.",
     descriptionUa:
-      "Си��іння польове в чохлі стандартне має високі теплоізоляційні показники, а завдяки міцному чохлу прослужить вам не один рік. Тканина чохла може бути у трьох кольорах: Мультикам, Піксель або темно-зелений, та обладнана клапаном, що дозволяє замінити наповнювач або випрати чохол. Д��датково виріб оснащений більш міцними еластичними стрічками-фіксаторами та надійною застібкою фастекс. У разі зносу наповнювача можна замовити новий або вирізати самостійно зі спіненого поліетилену товщиною 12 мм.",
+      "Си��іння польове в чохлі стандартне має високі теплоізоляційні показники, а завдяки міцному чохлу прослужить вам не один рік. Тканина чохла може бути у трьох кольорах: Мультикам, Піксель або темно-з��лений, та обладнана клапаном, що дозволяє замінити наповнювач або випрати чохол. Д��датково виріб оснащений більш міцними еластичними стрічками-фіксаторами та надійною застібкою фастекс. У разі зносу наповнювача можна замовити новий або вирізати самостійно зі спіненого поліетилену товщиною 12 мм.",
     descriptionRu:
       "Полевое сиденье в чехле станда��тное обладает высокими теплоизоляционными показателями, а благодаря прочному чехлу прослужит вам не один год. Ткань чехла может быть трёх цветов: Мультикам, Пиксель или тёмно-зелёный, и оснащена клапаном, позволяющим заменить наполнитель или постирать чехол. Дополнительно изделие оснащено более прочными эластичными лентами-фиксаторами и надёжной застёжкой фастекс. В случае износа наполнителя можно заказать новый или вырезать самостоятельно из вспененного полиэтилена толщиной 12 мм.",
     specifications: {

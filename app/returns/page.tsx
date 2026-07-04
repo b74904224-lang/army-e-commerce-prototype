@@ -90,5 +90,5 @@ const content: InfoPageContent = {
 }
 
 export default function ReturnsRoute() {
-  return <InfoPage content={content} />
+  return <InfoPage content={content} slug="returns" />
 }

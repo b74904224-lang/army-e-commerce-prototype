@@ -2,8 +2,9 @@
 
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
+import { useSiteSettings } from "@/lib/use-site-content"
 import Link from "next/link"
-import { Instagram, Facebook, Youtube, Mail, Phone, MapPin } from "lucide-react"
+import { Instagram, Facebook, Send, Mail, Phone, MapPin } from "lucide-react"
 
 const translations = {
   ua: {
@@ -59,6 +60,28 @@ const translations = {
 export function Footer() {
   const { language } = useStore()
   const t = translations[language]
+  const { settings } = useSiteSettings()
+
+  // DB-managed values with graceful fallbacks.
+  const phone = settings?.phone?.trim() || "+380 (50) 123-45-67"
+  const email = settings?.email?.trim() || "order@armytak.com"
+  const address =
+    (language === "ua" ? settings?.addressUa : language === "ru" ? settings?.addressRu : settings?.addressEn)?.trim() ||
+    t.address
+  const workingHours =
+    (language === "ua"
+      ? settings?.workingHoursUa
+      : language === "ru"
+        ? settings?.workingHoursRu
+        : settings?.workingHoursEn
+    )?.trim() || t.workingHours
+
+  // Social links: only render when configured.
+  const socials = [
+    { url: settings?.instagramUrl?.trim(), icon: Instagram, label: "Instagram" },
+    { url: settings?.facebookUrl?.trim(), icon: Facebook, label: "Facebook" },
+    { url: settings?.telegramUrl?.trim(), icon: Send, label: "Telegram" },
+  ].filter((s) => s.url)
 
   return (
     <footer className="bg-foreground text-background">
@@ -70,29 +93,25 @@ export function Footer() {
             <p className="text-background/70 leading-relaxed mb-6">
               {t.description}
             </p>
-            <div className="flex gap-4">
-              <a
-                href="#"
-                className="p-2 bg-background/10 hover:bg-background/20 rounded transition-colors"
-                aria-label="Instagram"
-              >
-                <Instagram className="w-5 h-5" />
-              </a>
-              <a
-                href="#"
-                className="p-2 bg-background/10 hover:bg-background/20 rounded transition-colors"
-                aria-label="Facebook"
-              >
-                <Facebook className="w-5 h-5" />
-              </a>
-              <a
-                href="#"
-                className="p-2 bg-background/10 hover:bg-background/20 rounded transition-colors"
-                aria-label="YouTube"
-              >
-                <Youtube className="w-5 h-5" />
-              </a>
-            </div>
+            {socials.length > 0 && (
+              <div className="flex gap-4">
+                {socials.map((s) => {
+                  const Icon = s.icon
+                  return (
+                    <a
+                      key={s.label}
+                      href={s.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 bg-background/10 hover:bg-background/20 rounded transition-colors"
+                      aria-label={s.label}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </a>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
           {/* Navigation */}
@@ -179,18 +198,22 @@ export function Footer() {
             <ul className="space-y-3">
               <li className="flex items-center gap-3 text-background/70">
                 <Phone className="w-5 h-5" />
-                <span>+380 (50) 123-45-67</span>
+                <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="hover:text-background transition-colors">
+                  {phone}
+                </a>
               </li>
               <li className="flex items-center gap-3 text-background/70">
                 <Mail className="w-5 h-5" />
-                <span>order@armytak.com</span>
+                <a href={`mailto:${email}`} className="hover:text-background transition-colors">
+                  {email}
+                </a>
               </li>
               <li className="flex items-center gap-3 text-background/70">
                 <MapPin className="w-5 h-5" />
-                <span>{t.address}</span>
+                <span>{address}</span>
               </li>
             </ul>
-            <p className="mt-4 text-sm text-background/50">{t.workingHours}</p>
+            <p className="mt-4 text-sm text-background/50">{workingHours}</p>
           </div>
         </div>
 

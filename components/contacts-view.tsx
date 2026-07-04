@@ -2,6 +2,7 @@
 
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
+import { useSiteSettings } from "@/lib/use-site-content"
 import Link from "next/link"
 import { ChevronRight, Phone, Mail, MapPin, Clock } from "lucide-react"
 
@@ -44,12 +45,29 @@ const translations = {
 export function ContactsView() {
   const { language } = useStore()
   const t = translations[language]
+  const { settings } = useSiteSettings()
+
+  // DB-managed values with a graceful fallback to the bundled localized copy.
+  const phone = settings?.phone?.trim() || "+380 (50) 123-45-67"
+  const email = settings?.email?.trim() || "orders@armytak.com"
+  const address =
+    (language === "ua" ? settings?.addressUa : language === "ru" ? settings?.addressRu : settings?.addressEn)?.trim() ||
+    t.addressValue
+  const hours =
+    (language === "ua"
+      ? settings?.workingHoursUa
+      : language === "ru"
+        ? settings?.workingHoursRu
+        : settings?.workingHoursEn
+    )?.trim() || t.hoursValue
+
+  const telHref = `tel:${phone.replace(/[^\d+]/g, "")}`
 
   const items = [
-    { icon: Phone, label: t.phone, value: "+380 (50) 123-45-67", href: "tel:+380501234567" },
-    { icon: Mail, label: t.email, value: "orders@armytak.com", href: "mailto:orders@armytak.com" },
-    { icon: MapPin, label: t.address, value: t.addressValue },
-    { icon: Clock, label: t.hours, value: t.hoursValue },
+    { icon: Phone, label: t.phone, value: phone, href: telHref },
+    { icon: Mail, label: t.email, value: email, href: `mailto:${email}` },
+    { icon: MapPin, label: t.address, value: address },
+    { icon: Clock, label: t.hours, value: hours },
   ]
 
   return (
