@@ -3,10 +3,16 @@
 // Run with:  pnpm prisma:seed   (requires DATABASE_URL + applied migrations)
 //
 // Safety:
-//   * Idempotent: upsert keyed by slug, so re-running never creates duplicates.
-//   * Preserves the original product `id` so server-side order pricing (which
-//     matches items against the file catalog by id) keeps working after seed.
+//   * Idempotent AND non-destructive for products: keyed by slug, existing
+//     products are SKIPPED (never updated). Seed only CREATES missing products,
+//     so it can never overwrite manually edited / repaired product media, text,
+//     price, category, specs, variantOptions or variantImages. To repair broken
+//     product media use `pnpm repair:product-media` instead of re-seeding.
+//   * Preserves the original product `id` on create so server-side order pricing
+//     (which matches items against the file catalog by id) keeps working.
 //   * Never deletes anything — the file catalog stays as the durable fallback.
+//   * Categories/pages are upserted but only filled in on create (admin edits
+//     are never overwritten on re-run).
 //   * Optionally bootstraps ONE admin account from ADMIN_EMAIL / ADMIN_PASSWORD
 //     env vars (skipped when they are not provided). No secrets are committed.
 
@@ -19,50 +25,59 @@ const prisma = new PrismaClient()
 
 async function seedProducts() {
   let created = 0
-  let updated = 0
+  let skipped = 0
 
   for (let i = 0; i < products.length; i++) {
     const p = products[i]
+
+    // SAFETY: never touch a product that already exists. Product media/text is
+    // manually curated (and repaired via `pnpm repair:product-media`), so seed
+    // must not overwrite mainImage/images/variantImages/variantOptions/title/
+    // description/price/category/specs on re-run. Missing products are created;
+    // existing ones are left exactly as they are.
+    const existing = await prisma.product.findUnique({ where: { slug: p.slug } })
+    if (existing) {
+      skipped++
+      console.log(`[seed] Product already exists, skipping: ${p.slug}`)
+      continue
+    }
+
     const hasFixedPrice = typeof p.price === "number" && p.price > 0
     const priceMode = hasFixedPrice ? PriceMode.FIXED : PriceMode.REQUEST
 
-    const data = {
-      titleUa: p.nameUa,
-      titleRu: p.nameRu,
-      titleEn: p.name,
-      descriptionUa: p.descriptionUa ?? "",
-      descriptionRu: p.descriptionRu ?? "",
-      descriptionEn: p.description ?? "",
-      category: p.category,
-      subcategory: null as string | null,
-      price: hasFixedPrice ? p.price : null,
-      priceMode,
-      currency: "UAH",
-      mainImage: p.images?.[0] ?? null,
-      images: p.images ?? [],
-      variantOptions: p.variants ?? [],
-      variantImages: {},
-      specs: {
-        en: p.specifications ?? {},
-        ua: p.specificationsUa ?? {},
-        ru: p.specificationsRu ?? {},
+    await prisma.product.create({
+      data: {
+        // Keep the original id on first insert so pricing/order matching is stable.
+        id: p.id,
+        slug: p.slug,
+        titleUa: p.nameUa,
+        titleRu: p.nameRu,
+        titleEn: p.name,
+        descriptionUa: p.descriptionUa ?? "",
+        descriptionRu: p.descriptionRu ?? "",
+        descriptionEn: p.description ?? "",
+        category: p.category,
+        subcategory: null,
+        price: hasFixedPrice ? p.price : null,
+        priceMode,
+        currency: "UAH",
+        mainImage: p.images?.[0] ?? null,
+        images: p.images ?? [],
+        variantOptions: p.variants ?? [],
+        variantImages: p.variantImages ?? {},
+        specs: {
+          en: p.specifications ?? {},
+          ua: p.specificationsUa ?? {},
+          ru: p.specificationsRu ?? {},
+        },
+        isActive: p.inStock !== false,
+        sortOrder: i,
       },
-      isActive: p.inStock !== false,
-      sortOrder: i,
-    }
-
-    const existing = await prisma.product.findUnique({ where: { slug: p.slug } })
-    await prisma.product.upsert({
-      where: { slug: p.slug },
-      // Keep the original id on first insert so pricing/order matching is stable.
-      create: { id: p.id, slug: p.slug, ...data },
-      update: data,
     })
-    if (existing) updated++
-    else created++
+    created++
   }
 
-  console.log(`[seed] Products: ${created} created, ${updated} updated (total ${products.length}).`)
+  console.log(`[seed] Products: ${created} created, ${skipped} skipped (existing preserved) — total ${products.length}.`)
 }
 
 // Explicit English label + preview image for the known catalog sections.

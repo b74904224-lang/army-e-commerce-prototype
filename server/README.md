@@ -77,6 +77,46 @@ NEXT_PUBLIC_API_URL=https://api.armytak.com
 
 The storefront then sends auth, orders, and product requests to this server.
 
+## Product media: seeding vs. repairing (IMPORTANT)
+
+Product photos and text are **hand-curated** in `src/data/products.ts` and, in
+production, may be further edited through the admin panel. To avoid ever wiping
+those edits again:
+
+- **`pnpm prisma:seed` does NOT overwrite existing products.** If a product with
+  the same `slug` already exists, seed **skips** it (`Product already exists,
+  skipping: <slug>`) and only **creates** products that are missing. It never
+  changes title, description, mainImage, images, variantImages, variantOptions,
+  specs, price, or category on existing rows.
+- **Do not run seed to fix broken product photos.** Seeding can only create
+  missing products; it will not repair a product that already exists.
+
+To repair product media/text that was previously broken in the database, use the
+dedicated repair script, which pushes the canonical values from
+`src/data/products.ts` back into matching rows **by slug only**:
+
+```bash
+cd server
+
+# 1) Dry-run (default) — prints exactly what WOULD change, writes nothing:
+pnpm repair:product-media
+
+# 2) Apply the changes for real:
+pnpm repair:product-media -- --apply
+```
+
+The repair script is intentionally minimal. It only ever writes:
+
+- `mainImage`, `images`, `variantImages` — always, when they differ from the
+  canonical catalog.
+- `titleUa` / `titleRu` / `titleEn` — **only** when the value stored in the DB
+  is byte-corrupted (contains the `�` U+FFFD replacement character). A clean,
+  admin-edited title is never overwritten.
+
+It never touches `descriptionUa/Ru/En`, `specs`, `variantOptions`, prices,
+categories, `isActive`/sort order, SEO meta, orders, users, pages, or settings,
+and it never creates or deletes products.
+
 ## Production notes / next steps
 
 The user and order stores are in-memory reference implementations
