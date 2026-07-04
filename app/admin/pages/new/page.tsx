@@ -27,6 +27,7 @@ export default function NewPageRoute() {
   const [contentRu, setContentRu] = useState("")
   const [contentEn, setContentEn] = useState("")
   const [settings, setSettings] = useState<PageSettingsValues>({
+    isActive: true,
     showInHeader: false,
     showInFooter: false,
     sortOrder: 0,
@@ -71,7 +72,7 @@ export default function NewPageRoute() {
         contentUa,
         contentRu,
         contentEn,
-        isActive: true,
+        isActive: settings.isActive,
         showInHeader: settings.showInHeader,
         showInFooter: settings.showInFooter,
         sortOrder: settings.sortOrder,

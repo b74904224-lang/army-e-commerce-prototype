@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { SeoFields, type SeoValues, seoToPayload, seoFromRecord } from "@/components/admin/seo-fields"
 import { PageSettingsFields, type PageSettingsValues } from "@/components/admin/page-settings-fields"
@@ -29,8 +28,8 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
   const [contentUa, setContentUa] = useState("")
   const [contentRu, setContentRu] = useState("")
   const [contentEn, setContentEn] = useState("")
-  const [isActive, setIsActive] = useState(true)
   const [settings, setSettings] = useState<PageSettingsValues>({
+    isActive: true,
     showInHeader: false,
     showInFooter: false,
     sortOrder: 0,
@@ -66,8 +65,8 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
         setContentUa(p.contentUa)
         setContentRu(p.contentRu)
         setContentEn(p.contentEn)
-        setIsActive(p.isActive)
         setSettings({
+          isActive: p.isActive,
           showInHeader: p.showInHeader,
           showInFooter: p.showInFooter,
           sortOrder: p.sortOrder,
@@ -102,7 +101,7 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
         contentUa,
         contentRu,
         contentEn,
-        isActive,
+        isActive: settings.isActive,
         showInHeader: settings.showInHeader,
         showInFooter: settings.showInFooter,
         sortOrder: settings.sortOrder,
@@ -217,10 +216,6 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
               <div className="flex flex-col gap-2">
                 <Label htmlFor="contentEn">Текст (EN)</Label>
                 <Textarea id="contentEn" rows={8} value={contentEn} onChange={(e) => setContentEn(e.target.value)} />
-              </div>
-              <div className="flex items-center gap-3">
-                <Switch id="isActive" checked={isActive} onCheckedChange={setIsActive} />
-                <Label htmlFor="isActive">Активна (показувати свій текст на сайті)</Label>
               </div>
             </CardContent>
           </Card>
