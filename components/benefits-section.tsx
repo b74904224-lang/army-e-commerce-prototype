@@ -1,8 +1,48 @@
 "use client"
 
 import { motion } from "framer-motion"
+import type { LucideIcon } from "lucide-react"
 import { useStore } from "@/lib/store-context"
-import { Shield, Droplets, Feather, Mountain } from "lucide-react"
+import { useHomepage, pickLang } from "@/lib/use-homepage"
+import {
+  Shield,
+  Droplets,
+  Feather,
+  Mountain,
+  Award,
+  Truck,
+  Leaf,
+  Flame,
+  Snowflake,
+  Star,
+  Heart,
+  Package,
+  ThumbsUp,
+  Zap,
+} from "lucide-react"
+
+// Allow-list of icons managers can pick for a benefit (stored as a string name
+// in the section's `data.icon`). Unknown / empty names fall back to Shield.
+export const BENEFIT_ICONS: Record<string, LucideIcon> = {
+  Shield,
+  Droplets,
+  Feather,
+  Mountain,
+  Award,
+  Truck,
+  Leaf,
+  Flame,
+  Snowflake,
+  Star,
+  Heart,
+  Package,
+  ThumbsUp,
+  Zap,
+}
+
+function resolveIcon(name: unknown): LucideIcon {
+  return typeof name === "string" && BENEFIT_ICONS[name] ? BENEFIT_ICONS[name] : Shield
+}
 
 const translations = {
   ua: {
@@ -33,13 +73,26 @@ const translations = {
 
 export function BenefitsSection() {
   const { language } = useStore()
+  const { homepage } = useHomepage()
   const t = translations[language]
+
+  // Manager-defined benefits win; otherwise fall back to the bundled defaults.
+  const benefits =
+    homepage.benefits.length > 0
+      ? homepage.benefits.map((b) => ({
+          icon: resolveIcon(b.data?.icon),
+          title: pickLang(b, "title", language),
+          description: pickLang(b, "content", language),
+        }))
+      : t.benefits
+
+  if (benefits.length === 0) return null
 
   return (
     <section className="py-16 sm:py-20 bg-muted">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
-          {t.benefits.map((benefit, index) => {
+          {benefits.map((benefit, index) => {
             const Icon = benefit.icon
             return (
               <motion.div

@@ -14,6 +14,7 @@ import { productsRouter } from "./routes/products.js"
 import { categoriesRouter } from "./routes/categories.js"
 import { pagesRouter } from "./routes/pages.js"
 import { settingsRouter } from "./routes/settings.js"
+import { homepageRouter } from "./routes/homepage.js"
 import { ordersRouter } from "./routes/orders.js"
 import { authRouter } from "./routes/auth.js"
 import { adminRouter } from "./routes/admin.js"
@@ -80,6 +81,7 @@ app.use("/api/products", productsRouter)
 app.use("/api/categories", categoriesRouter)
 app.use("/api/pages", pagesRouter)
 app.use("/api/settings", settingsRouter)
+app.use("/api/homepage", homepageRouter)
 app.use("/api/orders", ordersRouter)
 app.use("/api/auth", authRouter)
 app.use("/api/admin/uploads", uploadsRouter)

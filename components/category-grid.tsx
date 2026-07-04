@@ -3,6 +3,7 @@
 import { motion } from "framer-motion"
 import { useStore } from "@/lib/store-context"
 import { useCategories } from "@/lib/use-categories"
+import { useHomepage } from "@/lib/use-homepage"
 import type { Category } from "@/lib/catalog"
 import { routes } from "@/lib/site-routes"
 import Link from "next/link"

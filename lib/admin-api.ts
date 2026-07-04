@@ -309,6 +309,56 @@ export interface AdminSiteSettings {
   faviconUrl: string
 }
 
+/* ------------------------------ Homepage ----------------------------- */
+
+export type HomepageSectionType = "HERO" | "NEW_ARRIVALS" | "BENEFIT" | "BLOCK" | "FEATURED_CATEGORY"
+
+export interface AdminHomepageSection {
+  id: string
+  type: HomepageSectionType
+  key: string
+  titleUa: string
+  titleRu: string
+  titleEn: string
+  contentUa: string
+  contentRu: string
+  contentEn: string
+  image: string | null
+  buttonTextUa: string
+  buttonTextRu: string
+  buttonTextEn: string
+  buttonUrl: string | null
+  data: Record<string, unknown>
+  isActive: boolean
+  sortOrder: number
+}
+
+export interface AdminHomepage {
+  hero: AdminHomepageSection | null
+  newArrivals: AdminHomepageSection | null
+  benefits: AdminHomepageSection[]
+  blocks: AdminHomepageSection[]
+  featuredCategories: AdminHomepageSection[]
+}
+
+// Editable fields on a section (all optional — PATCH/upsert semantics).
+export interface HomepageSectionInput {
+  titleUa?: string
+  titleRu?: string
+  titleEn?: string
+  contentUa?: string
+  contentRu?: string
+  contentEn?: string
+  image?: string | null
+  buttonTextUa?: string
+  buttonTextRu?: string
+  buttonTextEn?: string
+  buttonUrl?: string | null
+  data?: Record<string, unknown>
+  isActive?: boolean
+  sortOrder?: number
+}
+
 /* ------------------------------ Calls -------------------------------- */
 
 export async function adminLogin(email: string, password: string): Promise<AdminProfile> {
@@ -516,6 +566,53 @@ export async function adminUpdateSettings(patch: Partial<AdminSiteSettings>): Pr
     body: patch,
   })
   return data.settings
+}
+
+/* ----------------------------- Homepage ------------------------------ */
+
+export async function adminGetHomepage(): Promise<AdminHomepage> {
+  const data = await adminRequest<{ homepage: AdminHomepage }>("/api/admin/homepage", { method: "GET" })
+  return data.homepage
+}
+
+/** Upserts the singleton hero and/or new-arrivals blocks. */
+export async function adminUpdateHomepage(patch: {
+  hero?: HomepageSectionInput
+  newArrivals?: HomepageSectionInput
+}): Promise<AdminHomepage> {
+  const data = await adminRequest<{ homepage: AdminHomepage }>("/api/admin/homepage", {
+    method: "PATCH",
+    body: patch,
+  })
+  return data.homepage
+}
+
+/** Creates a repeatable section. For FEATURED_CATEGORY, pass the slug as `key`. */
+export async function adminCreateHomepageSection(
+  input: HomepageSectionInput & { type: Exclude<HomepageSectionType, "HERO" | "NEW_ARRIVALS">; key?: string },
+): Promise<AdminHomepageSection> {
+  const data = await adminRequest<{ section: AdminHomepageSection }>("/api/admin/homepage/sections", {
+    method: "POST",
+    body: input,
+  })
+  return data.section
+}
+
+export async function adminUpdateHomepageSection(
+  id: string,
+  input: HomepageSectionInput,
+): Promise<AdminHomepageSection> {
+  const data = await adminRequest<{ section: AdminHomepageSection }>(`/api/admin/homepage/sections/${id}`, {
+    method: "PATCH",
+    body: input,
+  })
+  return data.section
+}
+
+/** Archives (soft-hides) a section by default; pass { hard: true } to remove it. */
+export async function adminDeleteHomepageSection(id: string, opts: { hard?: boolean } = {}): Promise<void> {
+  const query = opts.hard ? "?hard=true" : ""
+  await adminRequest(`/api/admin/homepage/sections/${id}${query}`, { method: "DELETE" })
 }
 
 /* --------------------------- Image uploads --------------------------- */

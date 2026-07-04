@@ -234,6 +234,49 @@ model SiteSetting {
   @@map("site_settings")
 }
 
+// Editable homepage content (CMS Phase 3).
+// ADDITIVE + OPTIONAL: the storefront keeps its bundled static hero / benefits /
+// category grid as the fallback whenever a row is missing or the DB is
+// unreachable. This table NEVER references products, prices, orders or media —
+// featured categories are stored by slug only, and the new-arrivals block only
+// stores presentation settings (title / subtitle / count / visibility); the
+// actual isNew products are still managed in /admin/new-arrivals.
+//
+// One row per homepage element:
+//   type = "HERO"              -> singleton, key "hero"
+//   type = "NEW_ARRIVALS"      -> singleton, key "new_arrivals" (data.limit)
+//   type = "BENEFIT"           -> repeatable list item   (data.icon)
+//   type = "BLOCK"             -> repeatable text block
+//   type = "FEATURED_CATEGORY" -> repeatable, key = category slug
+model HomepageSection {
+  id           String   @id @default(cuid())
+  type         String
+  // Stable identifier: fixed for singletons ("hero", "new_arrivals"), the
+  // category slug for featured categories, and a generated id for list items.
+  key          String   @unique
+  titleUa      String   @default("")
+  titleRu      String   @default("")
+  titleEn      String   @default("")
+  contentUa    String   @default("")
+  contentRu    String   @default("")
+  contentEn    String   @default("")
+  image        String?
+  buttonTextUa String   @default("")
+  buttonTextRu String   @default("")
+  buttonTextEn String   @default("")
+  buttonUrl    String?
+  // Type-specific extras (e.g. { icon } for benefits, { limit } for new arrivals).
+  data         Json     @default("{}")
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([type])
+  @@index([isActive])
+  @@map("homepage_sections")
+}
+
 model AdminLog {
   id          String   @id @default(cuid())
   adminUserId String?

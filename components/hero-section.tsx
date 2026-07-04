@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion"
 import { useStore } from "@/lib/store-context"
+import { useHomepage, pickLang } from "@/lib/use-homepage"
 import { routes } from "@/lib/site-routes"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
@@ -26,14 +27,27 @@ const translations = {
 
 export function HeroSection() {
   const { language } = useStore()
+  const { homepage } = useHomepage()
   const t = translations[language]
+  const hero = homepage.hero
+
+  // DB content overrides the static copy per-field; empty values fall back so
+  // the hero always renders even with a partially-filled row.
+  const title = pickLang(hero, "title", language) || t.title
+  const subtitle = pickLang(hero, "content", language) || t.subtitle
+  const cta = pickLang(hero, "buttonText", language) || t.cta
+  const buttonUrl = hero?.buttonUrl?.trim() || routes.catalog
+  const heroImage = hero?.image?.trim() || "/images/hero-outdoor.jpg"
+
+  // Explicitly hidden by the manager (a row exists with isActive=false).
+  if (hero && !hero.isActive) return null
 
   return (
     <section className="relative h-[70vh] min-h-[500px] max-h-[800px] overflow-hidden">
       {/* Background Image */}
       <div className="absolute inset-0">
         <img
-          src="/images/hero-outdoor.jpg"
+          src={heroImage || "/placeholder.svg"}
           alt="Outdoor camping scene with ARMY equipment"
           className="w-full h-full object-cover"
         />
@@ -54,7 +68,7 @@ export function HeroSection() {
             transition={{ duration: 0.8, delay: 0.2 }}
             className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-tight text-balance"
           >
-            {t.title}
+            {title}
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -62,7 +76,7 @@ export function HeroSection() {
             transition={{ duration: 0.8, delay: 0.4 }}
             className="mt-4 sm:mt-6 text-lg sm:text-xl text-white/80 leading-relaxed"
           >
-            {t.subtitle}
+            {subtitle}
           </motion.p>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -73,10 +87,10 @@ export function HeroSection() {
             className="inline-block mt-6 sm:mt-8"
           >
             <Link
-              href={routes.catalog}
+              href={buttonUrl}
               className="inline-flex items-center gap-2 px-6 sm:px-8 py-3 sm:py-4 bg-white text-foreground font-semibold text-sm sm:text-base uppercase tracking-wide hover:bg-secondary transition-colors"
             >
-              {t.cta}
+              {cta}
               <ArrowRight className="w-4 h-4" />
             </Link>
           </motion.div>

@@ -5,6 +5,7 @@
 // configured. There is no open/unauthenticated admin surface.
 
 import { Router } from "express"
+import { randomUUID } from "node:crypto"
 import rateLimit from "express-rate-limit"
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
@@ -910,6 +911,144 @@ adminRouter.patch("/settings", requireAdmin, async (req, res) => {
   if (settings === null) return dbUnavailable(res)
   await logAction(req.admin!.sub, "update", "settings", undefined, {})
   res.json({ settings })
+})
+
+/* ----------------------------- Homepage ------------------------------ */
+// CMS Phase 3: editable homepage content. Featured categories are stored by
+// slug only and the new-arrivals block only stores presentation settings — no
+// product / price / media data is ever written here.
+
+const homepageSingletonSchema = z.object({
+  titleUa: z.string().max(2000).optional(),
+  titleRu: z.string().max(2000).optional(),
+  titleEn: z.string().max(2000).optional(),
+  contentUa: z.string().max(5000).optional(),
+  contentRu: z.string().max(5000).optional(),
+  contentEn: z.string().max(5000).optional(),
+  image: z.string().trim().max(500).nullish(),
+  buttonTextUa: z.string().max(300).optional(),
+  buttonTextRu: z.string().max(300).optional(),
+  buttonTextEn: z.string().max(300).optional(),
+  buttonUrl: z.string().trim().max(500).nullish(),
+  data: z.record(z.any()).optional(),
+  isActive: z.boolean().optional(),
+})
+
+const homepageConfigSchema = z.object({
+  hero: homepageSingletonSchema.optional(),
+  newArrivals: homepageSingletonSchema.optional(),
+})
+
+const homepageSectionTypeEnum = z.enum(["BENEFIT", "BLOCK", "FEATURED_CATEGORY"])
+
+const homepageSectionCreateSchema = homepageSingletonSchema.extend({
+  type: homepageSectionTypeEnum,
+  key: z.string().trim().max(120).optional(),
+  sortOrder: z.number().int().optional(),
+})
+
+const homepageSectionUpdateSchema = homepageSingletonSchema.extend({
+  sortOrder: z.number().int().optional(),
+})
+
+// GET /api/admin/homepage — full homepage content (all sections, incl. hidden).
+adminRouter.get("/homepage", requireAdmin, async (_req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const { getAdminHomepage } = await import("../store/homepage.js")
+  const homepage = await getAdminHomepage()
+  res.json({ homepage })
+})
+
+// PATCH /api/admin/homepage — upsert the singleton hero / new-arrivals blocks.
+adminRouter.patch("/homepage", requireAdmin, validateBody(homepageConfigSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const body = req.body as z.infer<typeof homepageConfigSchema>
+  const { upsertSingleton, HERO_KEY, NEW_ARRIVALS_KEY } = await import("../store/homepage.js")
+
+  if (body.hero) {
+    const hero = await upsertSingleton("HERO", HERO_KEY, body.hero)
+    if (hero === null) return dbUnavailable(res)
+  }
+  if (body.newArrivals) {
+    const na = await upsertSingleton("NEW_ARRIVALS", NEW_ARRIVALS_KEY, body.newArrivals)
+    if (na === null) return dbUnavailable(res)
+  }
+  await logAction(req.admin!.sub, "update", "homepage", undefined, {})
+  const { getAdminHomepage } = await import("../store/homepage.js")
+  const homepage = await getAdminHomepage()
+  res.json({ homepage })
+})
+
+// POST /api/admin/homepage/sections — create a repeatable section
+// (benefit / text block / featured category).
+adminRouter.post(
+  "/homepage/sections",
+  requireAdmin,
+  validateBody(homepageSectionCreateSchema),
+  async (req, res) => {
+    const db = getPrisma()
+    if (!db) return dbUnavailable(res)
+    const { type, key, ...input } = req.body as z.infer<typeof homepageSectionCreateSchema>
+    const { createSection } = await import("../store/homepage.js")
+
+    // Featured categories are keyed by their (unique) category slug; other
+    // section kinds get a generated key so many can coexist.
+    let finalKey: string
+    if (type === "FEATURED_CATEGORY") {
+      const slug = (key ?? "").trim().toLowerCase()
+      if (!slug) {
+        return res.status(400).json({ success: false, message: "categorySlug is required." })
+      }
+      finalKey = slug
+    } else {
+      finalKey = `${type.toLowerCase()}_${randomUUID()}`
+    }
+
+    try {
+      const section = await createSection(type, finalKey, input)
+      if (section === null) return dbUnavailable(res)
+      await logAction(req.admin!.sub, "create", "homepageSection", section.id, { type })
+      return res.status(201).json({ section })
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        return res.status(409).json({ success: false, message: "Ця категорія вже додана на головну." })
+      }
+      return dbUnavailable(res)
+    }
+  },
+)
+
+// PATCH /api/admin/homepage/sections/:id — update a repeatable section.
+adminRouter.patch(
+  "/homepage/sections/:id",
+  requireAdmin,
+  validateBody(homepageSectionUpdateSchema),
+  async (req, res) => {
+    const db = getPrisma()
+    if (!db) return dbUnavailable(res)
+    const { updateSection } = await import("../store/homepage.js")
+    const section = await updateSection(req.params.id, req.body as z.infer<typeof homepageSectionUpdateSchema>)
+    if (section === null) {
+      return res.status(404).json({ success: false, message: "Section not found or database unavailable." })
+    }
+    await logAction(req.admin!.sub, "update", "homepageSection", req.params.id)
+    res.json({ section })
+  },
+)
+
+// DELETE /api/admin/homepage/sections/:id — soft archive by default; ?hard=true
+// permanently removes the row.
+adminRouter.delete("/homepage/sections/:id", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const hard = req.query.hard === "true"
+  const { deleteSection } = await import("../store/homepage.js")
+  const ok = await deleteSection(req.params.id, hard)
+  if (!ok) return res.status(404).json({ success: false, message: "Section not found or database unavailable." })
+  await logAction(req.admin!.sub, hard ? "hardDelete" : "archive", "homepageSection", req.params.id)
+  res.json({ success: true, mode: hard ? "hard" : "soft" })
 })
 
 /* ------------------------------ Status ------------------------------- */
