@@ -32,6 +32,7 @@ import { SpecsEditor, type SpecRow } from "./specs-editor"
 import { VariantOptionsEditor, type VariantGroup } from "./variant-options-editor"
 import { VariantImagesEditor } from "./variant-images-editor"
 import { AdvancedJsonEditor } from "./advanced-json-editor"
+import { SeoFields, type SeoValues, seoToPayload } from "./seo-fields"
 
 type PriceMode = "REQUEST" | "FIXED"
 
@@ -298,12 +299,7 @@ export function ProductForm({ product }: ProductFormProps) {
       sortOrder: sortOrderNum,
       isNew,
       newSortOrder: Number.isNaN(Number.parseInt(newSortOrder, 10)) ? 0 : Number.parseInt(newSortOrder, 10),
-      metaTitleUa: metaTitleUa.trim() || null,
-      metaTitleRu: metaTitleRu.trim() || null,
-      metaTitleEn: metaTitleEn.trim() || null,
-      metaDescriptionUa: metaDescriptionUa.trim() || null,
-      metaDescriptionRu: metaDescriptionRu.trim() || null,
-      metaDescriptionEn: metaDescriptionEn.trim() || null,
+      ...seoToPayload(seo),
     }
 
     setSaving(true)
@@ -398,7 +394,7 @@ export function ProductForm({ product }: ProductFormProps) {
             <Input id="subcategory" value={subcategory} onChange={(e) => setSubcategory(e.target.value)} />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="sortOrder">Порядок сортування</Label>
+            <Label htmlFor="sortOrder">Порядок со��тування</Label>
             <Input id="sortOrder" type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
           </div>
           <div className="flex items-center gap-3 pt-6">
@@ -501,6 +497,9 @@ export function ProductForm({ product }: ProductFormProps) {
           </div>
         </CardContent>
       </Card>
+
+      {/* SEO */}
+      <SeoFields value={seo} onChange={setSeo} idPrefix="product-seo" />
 
       {/* Media */}
       <Card>

@@ -21,6 +21,37 @@ interface SeoFieldsProps {
   idPrefix?: string
 }
 
+/** Trims each SEO field and converts empty strings to null for the API. */
+export function seoToPayload(seo: SeoValues) {
+  return {
+    metaTitleUa: seo.metaTitleUa.trim() || null,
+    metaTitleRu: seo.metaTitleRu.trim() || null,
+    metaTitleEn: seo.metaTitleEn.trim() || null,
+    metaDescriptionUa: seo.metaDescriptionUa.trim() || null,
+    metaDescriptionRu: seo.metaDescriptionRu.trim() || null,
+    metaDescriptionEn: seo.metaDescriptionEn.trim() || null,
+  }
+}
+
+/** Builds SeoValues state from a record with nullable meta fields. */
+export function seoFromRecord(rec: {
+  metaTitleUa?: string | null
+  metaTitleRu?: string | null
+  metaTitleEn?: string | null
+  metaDescriptionUa?: string | null
+  metaDescriptionRu?: string | null
+  metaDescriptionEn?: string | null
+}): SeoValues {
+  return {
+    metaTitleUa: rec.metaTitleUa ?? "",
+    metaTitleRu: rec.metaTitleRu ?? "",
+    metaTitleEn: rec.metaTitleEn ?? "",
+    metaDescriptionUa: rec.metaDescriptionUa ?? "",
+    metaDescriptionRu: rec.metaDescriptionRu ?? "",
+    metaDescriptionEn: rec.metaDescriptionEn ?? "",
+  }
+}
+
 /**
  * Shared SEO editor used by product / category / page forms. All fields are
  * optional — when left blank the storefront falls back to the regular
