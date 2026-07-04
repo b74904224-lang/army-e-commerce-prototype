@@ -1,0 +1,4 @@
+# Admin-uploaded product images are runtime data — keep the folder structure
+# in git but never commit the uploaded files themselves.
+products/*
+!products/.gitkeep

@@ -234,3 +234,53 @@ export async function adminDeleteProduct(id: string, opts: { hard?: boolean } = 
   const query = opts.hard ? "?hard=true" : ""
   await adminRequest(`/api/admin/products/${id}${query}`, { method: "DELETE" })
 }
+
+/* --------------------------- Image uploads --------------------------- */
+
+export interface UploadedImage {
+  /** Public URL to reference in mainImage / images / variantImages. */
+  url: string
+  /** Original filename (for display only). */
+  name: string
+}
+
+/**
+ * Uploads one or more product images to the ADMIN-only upload endpoint using
+ * multipart/form-data. Returns the public URLs of the stored (WebP) files.
+ *
+ * `slug` groups the files into a per-product folder on the backend. The browser
+ * sets the multipart boundary automatically, so no Content-Type is passed.
+ */
+export async function adminUploadProductImages(slug: string, files: File[]): Promise<UploadedImage[]> {
+  if (!isApiConfigured) {
+    throw new ApiError("NEXT_PUBLIC_API_URL is not configured", 0)
+  }
+  if (files.length === 0) return []
+
+  const form = new FormData()
+  form.append("slug", slug || "misc")
+  for (const file of files) form.append("files", file)
+
+  const token = getAdminToken()
+  const headers: Record<string, string> = { Accept: "application/json" }
+  if (token) headers["Authorization"] = `Bearer ${token}`
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/admin/uploads/product-images`, {
+      method: "POST",
+      headers,
+      body: form,
+    })
+  } catch (err) {
+    throw new ApiError(err instanceof Error ? err.message : "Network request failed", 0)
+  }
+
+  const isJson = response.headers.get("content-type")?.includes("application/json")
+  const payload = isJson ? await response.json().catch(() => null) : null
+  if (!response.ok) {
+    const message = (payload && (payload.message || payload.error)) || `Upload failed (${response.status})`
+    throw new ApiError(message, response.status)
+  }
+  return (payload?.files as UploadedImage[]) ?? []
+}

@@ -23,6 +23,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { ImageUploadButton } from "./image-upload-button"
+import { ImageGrid } from "./image-grid"
+import { SpecsEditor, type SpecRow } from "./specs-editor"
+import { VariantOptionsEditor, type VariantGroup } from "./variant-options-editor"
+import { VariantImagesEditor } from "./variant-images-editor"
+import { AdvancedJsonEditor } from "./advanced-json-editor"
 
 type PriceMode = "REQUEST" | "FIXED"
 
@@ -31,19 +37,98 @@ interface ProductFormProps {
   product?: AdminProductDetail
 }
 
-/** Serializes an unknown JSON value to a pretty string for a textarea. */
-function toJsonText(value: unknown, fallback: string): string {
-  if (value === undefined || value === null) return fallback
-  try {
-    return JSON.stringify(value, null, 2)
-  } catch {
-    return fallback
+/* -------------------------------------------------------------------------- */
+/* Mapping helpers: DB JSON <-> friendly editor state                          */
+/* -------------------------------------------------------------------------- */
+
+function asStrRecord(value: unknown): Record<string, string> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (typeof v === "string") out[k] = v
+    }
+    return out
   }
+  return {}
 }
 
-/** Joins a string array into one-per-line text; tolerates non-array input. */
-function toLines(value: unknown): string {
-  return Array.isArray(value) ? value.filter((v) => typeof v === "string").join("\n") : ""
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []
+}
+
+/** specs { ua/ru/en: Record<name,value> } -> aligned rows (zipped by index). */
+function specsToRows(value: unknown): SpecRow[] {
+  const v = (value ?? {}) as Record<string, unknown>
+  const ua = Object.entries(asStrRecord(v.ua))
+  const ru = Object.entries(asStrRecord(v.ru))
+  const en = Object.entries(asStrRecord(v.en))
+  const len = Math.max(ua.length, ru.length, en.length)
+  const rows: SpecRow[] = []
+  for (let i = 0; i < len; i++) {
+    rows.push({
+      nameUa: ua[i]?.[0] ?? "",
+      valueUa: ua[i]?.[1] ?? "",
+      nameRu: ru[i]?.[0] ?? "",
+      valueRu: ru[i]?.[1] ?? "",
+      nameEn: en[i]?.[0] ?? "",
+      valueEn: en[i]?.[1] ?? "",
+    })
+  }
+  return rows
+}
+
+/** rows -> specs { ua/ru/en } keyed by name (empty names skipped). */
+function rowsToSpecs(rows: SpecRow[]): { ua: Record<string, string>; ru: Record<string, string>; en: Record<string, string> } {
+  const ua: Record<string, string> = {}
+  const ru: Record<string, string> = {}
+  const en: Record<string, string> = {}
+  for (const r of rows) {
+    if (r.nameUa.trim()) ua[r.nameUa.trim()] = r.valueUa
+    if (r.nameRu.trim()) ru[r.nameRu.trim()] = r.valueRu
+    if (r.nameEn.trim()) en[r.nameEn.trim()] = r.valueEn
+  }
+  return { ua, ru, en }
+}
+
+/** variantOptions JSON -> VariantGroup[] (tolerant of missing fields). */
+function toGroups(value: unknown): VariantGroup[] {
+  if (!Array.isArray(value)) return []
+  return value.map((g) => {
+    const group = (g ?? {}) as Record<string, unknown>
+    const options = Array.isArray(group.options) ? group.options : []
+    return {
+      id: String(group.id ?? ""),
+      labelUa: String(group.labelUa ?? ""),
+      labelRu: String(group.labelRu ?? ""),
+      labelEn: String(group.labelEn ?? ""),
+      options: options.map((o) => {
+        const opt = (o ?? {}) as Record<string, unknown>
+        return {
+          id: String(opt.id ?? ""),
+          labelUa: String(opt.labelUa ?? ""),
+          labelRu: String(opt.labelRu ?? ""),
+          labelEn: String(opt.labelEn ?? ""),
+        }
+      }),
+    }
+  })
+}
+
+/** VariantGroup[] -> clean JSON (drops groups/options with empty ids). */
+function groupsToJson(groups: VariantGroup[]): VariantGroup[] {
+  return groups
+    .map((g) => ({ ...g, id: g.id.trim(), options: g.options.filter((o) => o.id.trim()) }))
+    .filter((g) => g.id && g.options.length > 0)
+}
+
+function toVariantImages(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+  const out: Record<string, string[]> = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const arr = asStringArray(v)
+    if (arr.length > 0) out[k] = arr
+  }
+  return out
 }
 
 export function ProductForm({ product }: ProductFormProps) {
@@ -68,22 +153,46 @@ export function ProductForm({ product }: ProductFormProps) {
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : "")
   const [currency, setCurrency] = useState(product?.currency ?? "UAH")
 
+  // Media (managed via upload + grid; never typed by hand).
   const [mainImage, setMainImage] = useState(product?.mainImage ?? "")
-  // Images entered one URL per line for convenience.
-  const [imagesText, setImagesText] = useState(toLines(product?.images))
-  // JSON fields kept as raw text so a parse error never wipes user input.
-  const [variantOptionsText, setVariantOptionsText] = useState(toJsonText(product?.variantOptions, "[]"))
-  const [variantImagesText, setVariantImagesText] = useState(toJsonText(product?.variantImages, "{}"))
-  const [specsText, setSpecsText] = useState(toJsonText(product?.specs, "{}"))
+  const [images, setImages] = useState<string[]>(asStringArray(product?.images))
+
+  // Friendly editor state.
+  const [groups, setGroups] = useState<VariantGroup[]>(toGroups(product?.variantOptions))
+  const [variantImages, setVariantImages] = useState<Record<string, string[]>>(
+    toVariantImages(product?.variantImages),
+  )
+  const [specRows, setSpecRows] = useState<SpecRow[]>(specsToRows(product?.specs))
 
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
+  function moveInArray<T>(arr: T[], index: number, delta: number): T[] {
+    const target = index + delta
+    if (target < 0 || target >= arr.length) return arr
+    const next = [...arr]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    return next
+  }
+
+  function handleGalleryUploaded(urls: string[]) {
+    setImages((prev) => {
+      const next = [...prev, ...urls.filter((u) => !prev.includes(u))]
+      // Auto-set main image if none chosen yet.
+      if (!mainImage && next.length > 0) setMainImage(next[0])
+      return next
+    })
+  }
+
   async function handleHardDelete() {
     if (!product) return
-    if (!window.confirm(`Видалити товар "${product.titleUa}" НАЗАВЖДИ?\n\nЦе повністю прибере його з бази даних без можливості відновлення.`)) {
+    if (
+      !window.confirm(
+        `Видалити товар "${product.titleUa}" НАЗАВЖДИ?\n\nЦе повністю прибере його з бази даних без можливості відновлення.`,
+      )
+    ) {
       return
     }
     if (!window.confirm("Ви впевнені? Дію не можна скасувати.")) return
@@ -96,24 +205,6 @@ export function ProductForm({ product }: ProductFormProps) {
       setError(err instanceof Error ? err.message : "Не вдалося видалити товар.")
       setDeleting(false)
     }
-  }
-
-  function parseJsonField(label: string, text: string, expect: "array" | "object"): unknown {
-    const trimmed = text.trim()
-    if (!trimmed) return expect === "array" ? [] : {}
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(trimmed)
-    } catch {
-      throw new Error(`Поле "${label}" містить некоректний JSON.`)
-    }
-    if (expect === "array" && !Array.isArray(parsed)) {
-      throw new Error(`Поле "${label}" має бути JSON-масивом.`)
-    }
-    if (expect === "object" && (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))) {
-      throw new Error(`Поле "${label}" має бути JSON-об'єктом.`)
-    }
-    return parsed
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -135,7 +226,6 @@ export function ProductForm({ product }: ProductFormProps) {
       return
     }
 
-    // Numeric guards — never send NaN.
     const sortOrderNum = Number.parseInt(sortOrder, 10)
     if (Number.isNaN(sortOrderNum)) {
       setError("Порядок сортування має бути цілим числом.")
@@ -152,22 +242,11 @@ export function ProductForm({ product }: ProductFormProps) {
       priceValue = parsed
     }
 
-    // JSON fields.
-    let images: string[]
-    let variantOptions: unknown
-    let variantImages: unknown
-    let specs: unknown
-    try {
-      images = imagesText
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean)
-      variantOptions = parseJsonField("Варіанти (variantOptions)", variantOptionsText, "array")
-      variantImages = parseJsonField("Фото варіантів (variantImages)", variantImagesText, "object")
-      specs = parseJsonField("Характеристики (specs)", specsText, "object")
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Некоректні дані JSON.")
-      return
+    // Only keep variant images whose option id still exists among the groups.
+    const validOptionIds = new Set(groups.flatMap((g) => g.options.map((o) => o.id.trim())).filter(Boolean))
+    const cleanVariantImages: Record<string, string[]> = {}
+    for (const [optionId, urls] of Object.entries(variantImages)) {
+      if (validOptionIds.has(optionId) && urls.length > 0) cleanVariantImages[optionId] = urls
     }
 
     const payload: AdminProductInput = {
@@ -183,11 +262,11 @@ export function ProductForm({ product }: ProductFormProps) {
       priceMode,
       price: priceValue,
       currency: currency.trim() || "UAH",
-      mainImage: mainImage.trim() || null,
+      mainImage: mainImage.trim() || (images[0] ?? null),
       images,
-      variantOptions,
-      variantImages,
-      specs,
+      variantOptions: groupsToJson(groups),
+      variantImages: cleanVariantImages,
+      specs: rowsToSpecs(specRows),
       isActive,
       sortOrder: sortOrderNum,
     }
@@ -244,6 +323,9 @@ export function ProductForm({ product }: ProductFormProps) {
           <div className="flex flex-col gap-2">
             <Label htmlFor="slug">Слаг (slug) *</Label>
             <Input id="slug" value={slug} onChange={(e) => setSlug(e.target.value)} required />
+            <p className="text-xs text-muted-foreground">
+              Латиниця, використовується в адресі товару. Задайте його до завантаження фото.
+            </p>
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="category">Категорія *</Label>
@@ -255,12 +337,7 @@ export function ProductForm({ product }: ProductFormProps) {
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="sortOrder">Порядок сортування</Label>
-            <Input
-              id="sortOrder"
-              type="number"
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
-            />
+            <Input id="sortOrder" type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
           </div>
           <div className="flex items-center gap-3 pt-6">
             <Switch id="isActive" checked={isActive} onCheckedChange={setIsActive} />
@@ -336,63 +413,85 @@ export function ProductForm({ product }: ProductFormProps) {
       {/* Media */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Фото</CardTitle>
+          <CardTitle className="text-base">Фото товару</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="mainImage">Головне фото (URL)</Label>
-            <Input id="mainImage" value={mainImage} onChange={(e) => setMainImage(e.target.value)} placeholder="/images/..." />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="images">Галерея (по одному URL на рядок)</Label>
-            <Textarea
-              id="images"
-              rows={4}
-              value={imagesText}
-              onChange={(e) => setImagesText(e.target.value)}
-              placeholder={"/images/product-1.png\n/images/product-2.png"}
-              className="font-mono text-xs"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="variantImages">Фото варіантів (JSON-об&apos;єкт)</Label>
-            <Textarea
-              id="variantImages"
-              rows={5}
-              value={variantImagesText}
-              onChange={(e) => setVariantImagesText(e.target.value)}
-              className="font-mono text-xs"
-            />
-          </div>
+        <CardContent className="flex flex-col gap-3">
+          <ImageUploadButton
+            slug={slug}
+            multiple
+            label="Завантажити фото"
+            onUploaded={handleGalleryUploaded}
+          />
+          <p className="text-xs text-muted-foreground">
+            Позначте головне фото зірочкою — воно показується у каталозі. Порядок фото можна змінювати стрілками.
+          </p>
+          <ImageGrid
+            images={images}
+            mainImage={mainImage}
+            onSetMain={(url) => setMainImage(url)}
+            onRemove={(index) =>
+              setImages((prev) => {
+                const removed = prev[index]
+                const next = prev.filter((_, i) => i !== index)
+                if (removed === mainImage) setMainImage(next[0] ?? "")
+                return next
+              })
+            }
+            onMove={(index, delta) => setImages((prev) => moveInArray(prev, index, delta))}
+          />
         </CardContent>
       </Card>
 
-      {/* Variants + specs */}
+      {/* Variants */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Варіанти та характеристики</CardTitle>
+          <CardTitle className="text-base">Варіанти</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="variantOptions">Варіанти (JSON-масив)</Label>
-            <Textarea
-              id="variantOptions"
-              rows={6}
-              value={variantOptionsText}
-              onChange={(e) => setVariantOptionsText(e.target.value)}
-              className="font-mono text-xs"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="specs">Характеристики (JSON-об&apos;єкт)</Label>
-            <Textarea
-              id="specs"
-              rows={6}
-              value={specsText}
-              onChange={(e) => setSpecsText(e.target.value)}
-              className="font-mono text-xs"
-            />
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Додайте групи варіантів (напр. «Колір», «Товщина»), якщо товар має вибір. Кожне значення має короткий ID —
+            саме за ним прив&apos;язуються фото варіантів нижче.
+          </p>
+          <VariantOptionsEditor groups={groups} onChange={setGroups} />
+          <AdvancedJsonEditor
+            expect="array"
+            compute={() => JSON.stringify(groupsToJson(groups), null, 2)}
+            onApply={(parsed) => setGroups(toGroups(parsed))}
+          />
+        </CardContent>
+      </Card>
+
+      {/* Variant images */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Фото варіантів</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-xs text-muted-foreground">
+            Завантажте фото для конкретних варіантів (напр. фото саме чорного кольору). Коли покупець обере цей варіант,
+            галерея покаже ці фото.
+          </p>
+          <VariantImagesEditor groups={groups} value={variantImages} onChange={setVariantImages} slug={slug} />
+          <AdvancedJsonEditor
+            expect="object"
+            compute={() => JSON.stringify(variantImages, null, 2)}
+            onApply={(parsed) => setVariantImages(toVariantImages(parsed))}
+          />
+        </CardContent>
+      </Card>
+
+      {/* Specs */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Характеристики</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <SpecsEditor rows={specRows} onChange={setSpecRows} />
+          <AdvancedJsonEditor
+            expect="object"
+            compute={() => JSON.stringify(rowsToSpecs(specRows), null, 2)}
+            onApply={(parsed) => setSpecRows(specsToRows(parsed))}
+          />
         </CardContent>
       </Card>
 
@@ -415,13 +514,7 @@ export function ProductForm({ product }: ProductFormProps) {
               Щоб просто прибрати товар із каталогу, скористайтеся кнопкою &quot;Сховати&quot; у списку — його можна буде
               повернути. Видалення назавжди прибирає товар із бази без відновлення.
             </p>
-            <Button
-              type="button"
-              variant="destructive"
-              className="w-fit"
-              disabled={deleting}
-              onClick={handleHardDelete}
-            >
+            <Button type="button" variant="destructive" className="w-fit" disabled={deleting} onClick={handleHardDelete}>
               {deleting ? "Видалення…" : "Видалити назавжди"}
             </Button>
           </CardContent>
