@@ -99,5 +99,5 @@ const content: InfoPageContent = {
 }
 
 export default function DeliveryPaymentRoute() {
-  return <InfoPage content={content} />
+  return <InfoPage content={content} slug="delivery-payment" />
 }
