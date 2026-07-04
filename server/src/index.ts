@@ -14,6 +14,8 @@ import { productsRouter } from "./routes/products.js"
 import { ordersRouter } from "./routes/orders.js"
 import { authRouter } from "./routes/auth.js"
 import { adminRouter } from "./routes/admin.js"
+import { uploadsRouter } from "./routes/uploads.js"
+import { UPLOADS_DIR } from "./lib/uploads.js"
 import { notFound, errorHandler } from "./middleware/errorHandler.js"
 
 const app = express()
@@ -53,10 +55,28 @@ app.use(
 // Health check (used by Docker / load balancers).
 app.get("/health", (_req, res) => res.json({ status: "ok", uptime: process.uptime() }))
 
+// Publicly served admin-uploaded product images (server/public/uploads).
+// helmet defaults CORP to "same-origin"; images are loaded cross-origin by the
+// storefront, so relax the policy for this static path only.
+app.use(
+  "/uploads",
+  (_req, res, next) => {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin")
+    next()
+  },
+  express.static(UPLOADS_DIR, {
+    index: false,
+    maxAge: "7d",
+    // Never execute or serve unexpected content types as HTML.
+    setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+  }),
+)
+
 // API routes.
 app.use("/api/products", productsRouter)
 app.use("/api/orders", ordersRouter)
 app.use("/api/auth", authRouter)
+app.use("/api/admin/uploads", uploadsRouter)
 app.use("/api/admin", adminRouter)
 
 app.use(notFound)

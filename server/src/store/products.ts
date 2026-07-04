@@ -29,6 +29,7 @@ interface ProductRow {
   mainImage: string | null
   images: unknown
   variantOptions: unknown
+  variantImages: unknown
   specs: unknown
   isActive: boolean
   sortOrder: number
@@ -60,6 +61,19 @@ function asRecord(value: unknown): Record<string, string> {
   return {}
 }
 
+/** Coerces a variantImages JSON value into Record<optionId, string[]>. */
+function asVariantImages(value: unknown): Record<string, string[]> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const out: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const arr = asStringArray(v)
+      if (arr.length > 0) out[k] = arr
+    }
+    return out
+  }
+  return {}
+}
+
 /** Maps a DB product row to the API `Product` contract (identical to file shape). */
 function dbRowToProduct(row: ProductRow): Product {
   const labels = categoryLabels.get(row.category)
@@ -68,6 +82,7 @@ function dbRowToProduct(row: ProductRow): Product {
   const variants = Array.isArray(row.variantOptions)
     ? (row.variantOptions as ProductVariantGroup[])
     : undefined
+  const variantImages = asVariantImages(row.variantImages)
 
   return {
     id: row.id,
@@ -89,6 +104,7 @@ function dbRowToProduct(row: ProductRow): Product {
     images: images.length > 0 ? images : row.mainImage ? [row.mainImage] : [],
     inStock: row.isActive,
     ...(variants && variants.length > 0 ? { variants } : {}),
+    ...(Object.keys(variantImages).length > 0 ? { variantImages } : {}),
   }
 }
 
