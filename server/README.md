@@ -105,11 +105,17 @@ pnpm repair:product-media
 pnpm repair:product-media -- --apply
 ```
 
-The repair script only ever writes `titleUa/Ru/En`,
-`descriptionUa/Ru/En`, `mainImage`, `images`, `variantImages`,
-`variantOptions`, and `specs` — and only when they differ from the canonical
-catalog. It never creates or deletes products and never touches prices,
-categories, orders, users, pages, or settings.
+The repair script is intentionally minimal. It only ever writes:
+
+- `mainImage`, `images`, `variantImages` — always, when they differ from the
+  canonical catalog.
+- `titleUa` / `titleRu` / `titleEn` — **only** when the value stored in the DB
+  is byte-corrupted (contains the `�` U+FFFD replacement character). A clean,
+  admin-edited title is never overwritten.
+
+It never touches `descriptionUa/Ru/En`, `specs`, `variantOptions`, prices,
+categories, `isActive`/sort order, SEO meta, orders, users, pages, or settings,
+and it never creates or deletes products.
 
 ## Production notes / next steps
 

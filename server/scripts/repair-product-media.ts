@@ -1,11 +1,12 @@
-// One-time, SAFE repair for product media/text in PostgreSQL.
+// One-time, SAFE, MINIMAL repair for product media in PostgreSQL.
 //
 // Why this exists:
 //   Production product rows had their media (mainImage/images/variantImages)
-//   and some titles overwritten/corrupted by earlier seed + CMS runs. The file
-//   catalog in src/data/products.ts is the canonical, hand-curated source of
-//   truth again, so this script pushes the correct media/text back into the DB
-//   WITHOUT touching anything else.
+//   overwritten by earlier seed runs, and a few titles were byte-corrupted
+//   (they contain the U+FFFD "�" replacement character). The file catalog in
+//   src/data/products.ts is the canonical, hand-curated source of truth, so
+//   this script pushes ONLY the correct media back into the DB — plus it fixes
+//   titles, but ONLY when the stored title is actually corrupted with "�".
 //
 // Run (dry-run, prints what WOULD change, writes nothing):
 //   pnpm repair:product-media
@@ -16,14 +17,13 @@
 // Safety guarantees:
 //   * Connects through DATABASE_URL (standard Prisma client).
 //   * Matches existing rows BY SLUG only. Never creates or deletes products.
-//   * Only ever writes these fields, and only when they actually differ from
-//     the canonical catalog:
-//         titleUa/titleRu/titleEn
-//         descriptionUa/descriptionRu/descriptionEn
-//         mainImage, images, variantImages, variantOptions, specs
-//   * NEVER touches: price, priceMode, currency, category, subcategory,
-//     isActive, sortOrder, isNew, newSortOrder, SEO meta, orders, users,
-//     categories, pages, settings.
+//   * Only ever writes these fields:
+//         mainImage, images, variantImages   (always, when they differ)
+//         titleUa/titleRu/titleEn            (ONLY when the current DB value
+//                                             contains the "�" U+FFFD char)
+//   * NEVER touches: descriptionUa/Ru/En, specs, variantOptions, price,
+//     priceMode, currency, category, subcategory, isActive, sortOrder, isNew,
+//     newSortOrder, SEO meta, orders, users, categories, pages, settings.
 //   * Dry-run by default. Writes only with the explicit --apply flag.
 
 import "dotenv/config"
@@ -33,6 +33,11 @@ import { products } from "../src/data/products.js"
 const prisma = new PrismaClient()
 
 const APPLY = process.argv.includes("--apply")
+
+/** The Unicode replacement character that marks a byte-corrupted title. */
+const REPLACEMENT_CHAR = "\uFFFD"
+const isCorrupted = (value: unknown): boolean =>
+  typeof value === "string" && value.includes(REPLACEMENT_CHAR)
 
 /** Stable stringify for comparing JSON columns regardless of key order. */
 function stable(value: unknown): string {
@@ -68,6 +73,7 @@ async function main() {
   console.log(
     `[repair] Mode: ${APPLY ? "APPLY (writing changes)" : "DRY-RUN (no writes — pass --apply to persist)"}`,
   )
+  console.log(`[repair] Scope: mainImage, images, variantImages + "�"-corrupted titles only.`)
 
   let repaired = 0
   let unchanged = 0
@@ -82,44 +88,35 @@ async function main() {
       continue
     }
 
-    // Canonical media/text values from the hand-curated file catalog.
-    const canonical = {
-      titleUa: p.nameUa,
-      titleRu: p.nameRu,
-      titleEn: p.name,
-      descriptionUa: p.descriptionUa ?? "",
-      descriptionRu: p.descriptionRu ?? "",
-      descriptionEn: p.description ?? "",
-      mainImage: p.images?.[0] ?? null,
-      images: p.images ?? [],
-      variantOptions: p.variants ?? [],
-      variantImages: p.variantImages ?? {},
-      specs: {
-        en: p.specifications ?? {},
-        ua: p.specificationsUa ?? {},
-        ru: p.specificationsRu ?? {},
-      },
-    }
+    // Canonical media values from the hand-curated file catalog.
+    const canonicalMainImage = p.images?.[0] ?? null
+    const canonicalImages = p.images ?? []
+    const canonicalVariantImages = p.variantImages ?? {}
 
     const changes: FieldChange[] = []
-    const push = (field: keyof typeof canonical, isJson = false) => {
-      const next = canonical[field]
-      const current = (existing as Record<string, unknown>)[field]
-      const differs = isJson ? !jsonEqual(current, next) : current !== next
-      if (differs) changes.push({ field, from: current, to: next })
+
+    // --- Media: always repaired when it differs from the canonical catalog ---
+    if (existing.mainImage !== canonicalMainImage) {
+      changes.push({ field: "mainImage", from: existing.mainImage, to: canonicalMainImage })
+    }
+    if (!jsonEqual(existing.images, canonicalImages)) {
+      changes.push({ field: "images", from: existing.images, to: canonicalImages })
+    }
+    if (!jsonEqual(existing.variantImages, canonicalVariantImages)) {
+      changes.push({ field: "variantImages", from: existing.variantImages, to: canonicalVariantImages })
     }
 
-    push("titleUa")
-    push("titleRu")
-    push("titleEn")
-    push("descriptionUa")
-    push("descriptionRu")
-    push("descriptionEn")
-    push("mainImage")
-    push("images", true)
-    push("variantOptions", true)
-    push("variantImages", true)
-    push("specs", true)
+    // --- Titles: repaired ONLY when the stored value is corrupted with "�" ---
+    // A clean (admin-edited) title is never overwritten.
+    if (isCorrupted(existing.titleUa)) {
+      changes.push({ field: "titleUa", from: existing.titleUa, to: p.nameUa })
+    }
+    if (isCorrupted(existing.titleRu)) {
+      changes.push({ field: "titleRu", from: existing.titleRu, to: p.nameRu })
+    }
+    if (isCorrupted(existing.titleEn)) {
+      changes.push({ field: "titleEn", from: existing.titleEn, to: p.name })
+    }
 
     if (changes.length === 0) {
       unchanged++
@@ -127,12 +124,17 @@ async function main() {
     }
 
     repaired++
-    console.log(`\n[repair] ${p.slug} — ${changes.length} field(s) to repair:`)
-    console.log(`  mainImage:`)
-    console.log(`    old: ${existing.mainImage ?? "(none)"}`)
-    console.log(`    new: ${canonical.mainImage ?? "(none)"}`)
     const fieldNames = changes.map((c) => c.field).join(", ")
-    console.log(`  fields: ${fieldNames}`)
+    console.log(`\n[repair] ${p.slug} — ${changes.length} field(s) to repair: ${fieldNames}`)
+    for (const c of changes) {
+      if (c.field === "images" || c.field === "variantImages") {
+        console.log(`  ${c.field}: (updated to canonical catalog value)`)
+      } else {
+        console.log(`  ${c.field}:`)
+        console.log(`    old: ${String(c.from ?? "(none)")}`)
+        console.log(`    new: ${String(c.to ?? "(none)")}`)
+      }
+    }
 
     if (APPLY) {
       const updateData: Record<string, unknown> = {}
