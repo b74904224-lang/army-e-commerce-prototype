@@ -34,6 +34,8 @@ interface ProductRow {
   specs: unknown
   isActive: boolean
   sortOrder: number
+  isNew: boolean
+  newSortOrder: number
 }
 
 // Localized category label lookup, derived from the bundled catalog. Lets us
@@ -107,6 +109,8 @@ function dbRowToProduct(
     specificationsRu: asRecord(specsRaw.ru),
     images: images.length > 0 ? images : row.mainImage ? [row.mainImage] : [],
     inStock: row.isActive,
+    isNew: row.isNew === true,
+    newSortOrder: typeof row.newSortOrder === "number" ? row.newSortOrder : 0,
     ...(variants && variants.length > 0 ? { variants } : {}),
     ...(Object.keys(variantImages).length > 0 ? { variantImages } : {}),
   }
