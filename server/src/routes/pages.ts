@@ -1,11 +1,24 @@
-// GET /api/pages/:slug — public editable page content. Returns DB content when
-// present & active, otherwise a shell with empty bodies so the storefront uses
-// its own bundled fallback copy. Never 500s the public site.
+// Public page endpoints.
+//   GET /api/pages/nav      — active header/footer navigation pages (never 500s)
+//   GET /api/pages/:slug    — public editable/CMS page content by slug
+//
+// Returns DB content when present & active, otherwise a shell (system pages) or
+// 404 (unknown/inactive custom pages). Never 500s the public site.
 
 import { Router } from "express"
-import { getPublicPage } from "../store/pages.js"
+import { getPublicPage, getNavPages } from "../store/pages.js"
 
 export const pagesRouter = Router()
+
+// NOTE: /nav must be declared before /:slug so it is not captured as a slug.
+pagesRouter.get("/nav", async (_req, res, next) => {
+  try {
+    const pages = await getNavPages()
+    res.json({ pages })
+  } catch (err) {
+    next(err)
+  }
+})
 
 pagesRouter.get("/:slug", async (req, res, next) => {
   try {

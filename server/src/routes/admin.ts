@@ -725,6 +725,11 @@ const pageUpsertSchema = z.object({
   metaDescriptionRu: z.string().max(1000).nullish(),
   metaDescriptionEn: z.string().max(1000).nullish(),
   isActive: z.boolean().optional(),
+  showInHeader: z.boolean().optional(),
+  showInFooter: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+  coverImage: z.string().trim().max(500).nullish(),
+  pageType: z.enum(["DEFAULT", "LANDING", "INFO"]).optional(),
 })
 
 // GET /api/admin/pages — every editable page (merged canonical set + DB rows).
@@ -770,6 +775,11 @@ async function upsertPage(slug: string, body: z.infer<typeof pageUpsertSchema>, 
           metaDescriptionRu: body.metaDescriptionRu ?? null,
           metaDescriptionEn: body.metaDescriptionEn ?? null,
           isActive: body.isActive ?? true,
+          showInHeader: body.showInHeader ?? false,
+          showInFooter: body.showInFooter ?? false,
+          sortOrder: body.sortOrder ?? 0,
+          coverImage: body.coverImage ?? null,
+          pageType: body.pageType ?? "DEFAULT",
         },
         update: {
           ...(body.titleUa !== undefined ? { titleUa: body.titleUa } : {}),
@@ -785,6 +795,11 @@ async function upsertPage(slug: string, body: z.infer<typeof pageUpsertSchema>, 
           ...(body.metaDescriptionRu !== undefined ? { metaDescriptionRu: body.metaDescriptionRu ?? null } : {}),
           ...(body.metaDescriptionEn !== undefined ? { metaDescriptionEn: body.metaDescriptionEn ?? null } : {}),
           ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+          ...(body.showInHeader !== undefined ? { showInHeader: body.showInHeader } : {}),
+          ...(body.showInFooter !== undefined ? { showInFooter: body.showInFooter } : {}),
+          ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+          ...(body.coverImage !== undefined ? { coverImage: body.coverImage ?? null } : {}),
+          ...(body.pageType !== undefined ? { pageType: body.pageType } : {}),
         },
       }),
     "admin.pages.upsert",
@@ -802,15 +817,55 @@ adminRouter.patch("/pages/:slug", requireAdmin, validateBody(pageUpsertSchema), 
   res.json({ page: result.value })
 })
 
-// POST /api/admin/pages — create/update by slug (body must include slug).
+// POST /api/admin/pages — create a NEW manager page by slug. Rejects reserved
+// slugs and duplicates so this endpoint never silently overwrites an existing
+// page or shadows a system route.
 const pageCreateSchema = pageUpsertSchema.extend({ slug: slugField })
 adminRouter.post("/pages", requireAdmin, validateBody(pageCreateSchema), async (req, res) => {
   const db = getPrisma()
   if (!db) return dbUnavailable(res)
   const { slug, ...body } = req.body as z.infer<typeof pageCreateSchema>
+  const { isReservedSlug } = await import("../store/pages.js")
+
+  if (isReservedSlug(slug)) {
+    return res.status(409).json({ success: false, message: "Цей слаг зарезервовано системним маршрутом." })
+  }
+
+  const existing = await tryDb((d) => d.sitePage.findUnique({ where: { slug } }), "admin.pages.slugCheck")
+  if (!existing.ok) return dbUnavailable(res)
+  if (existing.value) {
+    return res.status(409).json({ success: false, message: `Сторінка зі слагом "${slug}" вже існує.` })
+  }
+
   const result = await upsertPage(slug, body, req.admin!.sub)
   if (!result.ok) return dbUnavailable(res)
   res.status(201).json({ page: result.value })
+})
+
+// DELETE /api/admin/pages/:slug — soft archive (isActive=false) by default so a
+// page is never lost by accident and can be restored from the editor. Pass
+// ?hard=true to permanently remove a NON-system (manager-created) page. System
+// pages (about, contacts, ...) can only ever be hidden, never hard-deleted.
+adminRouter.delete("/pages/:slug", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const slug = req.params.slug
+  const hard = req.query.hard === "true"
+  const { PAGE_DEFINITIONS } = await import("../store/pages.js")
+  const isSystem = PAGE_DEFINITIONS.some((p) => p.slug === slug)
+
+  if (hard && !isSystem) {
+    const result = await tryDb((d) => d.sitePage.delete({ where: { slug } }), "admin.pages.hardDelete")
+    if (!result.ok) return res.status(404).json({ success: false, message: "Page not found or database unavailable." })
+    await logAction(req.admin!.sub, "hardDelete", "page", slug)
+    return res.json({ success: true, mode: "hard" })
+  }
+
+  // Soft archive. Upsert so a system page with no row yet can still be hidden.
+  const result = await upsertPage(slug, { isActive: false }, req.admin!.sub)
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "archive", "page", slug)
+  res.json({ success: true, mode: "soft", page: result.value })
 })
 
 /* ----------------------------- Settings ------------------------------ */
