@@ -22,6 +22,7 @@ export function getSiteUrl(): string {
 export const routes = {
   home: "/",
   catalog: "/catalog",
+  newArrivals: "/new-arrivals",
   category: (id: string) => `/catalog/${id}`,
   product: (slug: string) => `/product/${slug}`,
   cart: "/cart",

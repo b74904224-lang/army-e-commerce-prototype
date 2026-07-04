@@ -71,7 +71,7 @@ export function Header() {
           {/* Desktop Navigation */}
           <nav className="hidden lg:flex items-center gap-8">
             <Link
-              href={routes.catalog}
+              href={routes.newArrivals}
               className="text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide"
             >
               {t.new}
@@ -256,7 +256,7 @@ export function Header() {
           >
             <nav className="px-4 py-4 flex flex-col gap-4">
               <Link
-                href={routes.catalog}
+                href={routes.newArrivals}
                 onClick={closeMobile}
                 className="text-left text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide py-2"
               >
