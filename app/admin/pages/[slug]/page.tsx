@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { SeoFields, type SeoValues, seoToPayload, seoFromRecord } from "@/components/admin/seo-fields"
 import { PageSettingsFields, type PageSettingsValues } from "@/components/admin/page-settings-fields"
 import { PageBlocksEditor } from "@/components/admin/pages/page-blocks-editor"
+import { PageVersionHistory } from "@/components/admin/pages/page-version-history"
 import type { PageBlock } from "@/lib/page-blocks"
 import { ArrowLeft, Save, Trash2, Eye, EyeOff, Archive } from "lucide-react"
 
@@ -75,6 +76,36 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
+  // Applies a fetched page record to all form fields. Reused by initial load and
+  // after restoring a previous version.
+  function applyPage(p: AdminSitePage) {
+    setPage(p)
+    setTitleUa(p.titleUa)
+    setTitleRu(p.titleRu)
+    setTitleEn(p.titleEn)
+    setContentUa(p.contentUa)
+    setContentRu(p.contentRu)
+    setContentEn(p.contentEn)
+    setBlocks(Array.isArray(p.blocks) ? p.blocks : [])
+    setStatus(p.status ?? "PUBLISHED")
+    setSettings({
+      isActive: p.isActive,
+      showInHeader: p.showInHeader,
+      showInFooter: p.showInFooter,
+      showInMobileMenu: p.showInMobileMenu,
+      showInQuickLinks: p.showInQuickLinks,
+      headerGroup: p.headerGroup ?? "",
+      footerGroup: p.footerGroup ?? "",
+      navLabelUa: p.navLabelUa ?? "",
+      navLabelRu: p.navLabelRu ?? "",
+      navLabelEn: p.navLabelEn ?? "",
+      sortOrder: p.sortOrder,
+      coverImage: p.coverImage ?? "",
+      pageType: p.pageType,
+    })
+    setSeo(seoFromRecord(p))
+  }
+
   useEffect(() => {
     let cancelled = false
     async function load() {
@@ -83,31 +114,7 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
       try {
         const p = await adminGetPage(slug)
         if (cancelled) return
-        setPage(p)
-        setTitleUa(p.titleUa)
-        setTitleRu(p.titleRu)
-        setTitleEn(p.titleEn)
-        setContentUa(p.contentUa)
-        setContentRu(p.contentRu)
-        setContentEn(p.contentEn)
-        setBlocks(Array.isArray(p.blocks) ? p.blocks : [])
-        setStatus(p.status ?? "PUBLISHED")
-        setSettings({
-          isActive: p.isActive,
-          showInHeader: p.showInHeader,
-          showInFooter: p.showInFooter,
-          showInMobileMenu: p.showInMobileMenu,
-          showInQuickLinks: p.showInQuickLinks,
-          headerGroup: p.headerGroup ?? "",
-          footerGroup: p.footerGroup ?? "",
-          navLabelUa: p.navLabelUa ?? "",
-          navLabelRu: p.navLabelRu ?? "",
-          navLabelEn: p.navLabelEn ?? "",
-          sortOrder: p.sortOrder,
-          coverImage: p.coverImage ?? "",
-          pageType: p.pageType,
-        })
-        setSeo(seoFromRecord(p))
+        applyPage(p)
       } catch (err) {
         if (!cancelled) {
           setLoadError(err instanceof ApiError ? err.message : "Не вдалося завантажити сторінку.")
@@ -120,7 +127,18 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug])
+
+  async function reloadPage() {
+    try {
+      const p = await adminGetPage(slug)
+      applyPage(p)
+      setSuccess("Версію відновлено.")
+    } catch {
+      /* ignore — history card shows its own error */
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -341,6 +359,8 @@ export default function EditPageRoute({ params }: { params: Promise<{ slug: stri
           <PageSettingsFields value={settings} onChange={setSettings} slug={slug} />
 
           <SeoFields value={seo} onChange={setSeo} idPrefix="page-seo" />
+
+          <PageVersionHistory slug={slug} onRestored={reloadPage} />
 
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={saving}>

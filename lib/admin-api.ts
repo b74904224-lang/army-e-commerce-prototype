@@ -84,10 +84,28 @@ export async function adminRequest<T>(path: string, options: AdminRequestOptions
 
 /* ------------------------------- Types ------------------------------- */
 
+// CMS Phase 5: admin-capable roles + the permission areas each one unlocks.
+export type AdminRole = "ADMIN" | "MANAGER" | "CONTENT_EDITOR" | "ORDERS_MANAGER"
+export type AdminPermission =
+  | "products"
+  | "categories"
+  | "pages"
+  | "homepage"
+  | "media"
+  | "navigation"
+  | "settings"
+  | "orders"
+  | "users"
+  | "audit"
+  | "backups"
+
 export interface AdminProfile {
   email: string
   name: string | null
   role: string
+  // Present on Phase 5 backends; older responses omit it (treated as full access
+  // for ADMIN by the frontend fallback).
+  permissions?: AdminPermission[]
 }
 
 export interface AdminProduct {
@@ -212,7 +230,7 @@ export interface AdminUser {
   email: string
   name: string | null
   phone: string | null
-  role: "USER" | "ADMIN"
+  role: "USER" | "ADMIN" | "MANAGER" | "CONTENT_EDITOR" | "ORDERS_MANAGER"
   createdAt: string
   orderCount?: number
 }
@@ -550,6 +568,44 @@ export async function adminCreatePage(
 }
 
 /**
+ * Duplicates an existing page. Fetches the source page and creates a new
+ * manager page as an unpublished DRAFT copy with a unique slug, so managers can
+ * clone a layout without touching the original or exposing it prematurely.
+ * Navigation flags are cleared to avoid duplicate menu entries.
+ */
+export async function adminDuplicatePage(slug: string): Promise<AdminSitePage> {
+  const source = await adminGetPage(slug)
+  const baseSlug = `${source.slug}-copy`.replace(/[^a-z0-9-]/gi, "-").toLowerCase()
+  const uniqueSlug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`
+  return adminCreatePage({
+    slug: uniqueSlug,
+    titleUa: source.titleUa ? `${source.titleUa} (копія)` : uniqueSlug,
+    titleRu: source.titleRu ? `${source.titleRu} (копия)` : "",
+    titleEn: source.titleEn ? `${source.titleEn} (copy)` : "",
+    contentUa: source.contentUa,
+    contentRu: source.contentRu,
+    contentEn: source.contentEn,
+    blocks: source.blocks,
+    pageType: source.pageType,
+    coverImage: source.coverImage,
+    metaTitleUa: source.metaTitleUa,
+    metaTitleRu: source.metaTitleRu,
+    metaTitleEn: source.metaTitleEn,
+    metaDescriptionUa: source.metaDescriptionUa,
+    metaDescriptionRu: source.metaDescriptionRu,
+    metaDescriptionEn: source.metaDescriptionEn,
+    // A fresh copy starts hidden and out of navigation.
+    status: "DRAFT",
+    isActive: false,
+    showInHeader: false,
+    showInFooter: false,
+    showInMobileMenu: false,
+    showInQuickLinks: false,
+    sortOrder: source.sortOrder,
+  })
+}
+
+/**
  * Archives (soft-hides) a page by default; pass { hard: true } to permanently
  * remove a manager-created page. System pages can only be hidden.
  */
@@ -684,6 +740,239 @@ export async function adminUploadProductImages(slug: string, files: File[]): Pro
     throw new ApiError(message, response.status)
   }
   return (payload?.files as UploadedImage[]) ?? []
+}
+
+/* --------------------- CMS Phase 5: Media Library -------------------- */
+
+export interface AdminMediaAsset {
+  id: string
+  url: string
+  filename: string
+  originalName: string
+  mimeType: string
+  size: number
+  width: number | null
+  height: number | null
+  altUa: string
+  altRu: string
+  altEn: string
+  folder: string
+  isArchived: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export async function adminGetMedia(opts: { folder?: string; includeArchived?: boolean } = {}): Promise<
+  AdminMediaAsset[]
+> {
+  const params = new URLSearchParams()
+  if (opts.folder) params.set("folder", opts.folder)
+  if (opts.includeArchived) params.set("includeArchived", "true")
+  const qs = params.toString()
+  const data = await adminRequest<{ media: AdminMediaAsset[] }>(`/api/admin/media${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+  })
+  return data.media
+}
+
+export async function adminUpdateMedia(
+  id: string,
+  patch: { altUa?: string; altRu?: string; altEn?: string; isArchived?: boolean },
+): Promise<AdminMediaAsset> {
+  const data = await adminRequest<{ media: AdminMediaAsset }>(`/api/admin/media/${id}`, {
+    method: "PATCH",
+    body: patch,
+  })
+  return data.media
+}
+
+/** Archives by default; pass { hard: true } to remove the row + file from disk. */
+export async function adminDeleteMedia(id: string, opts: { hard?: boolean } = {}): Promise<void> {
+  const query = opts.hard ? "?hard=true" : ""
+  await adminRequest(`/api/admin/media/${id}${query}`, { method: "DELETE" })
+}
+
+/** Uploads to the Media Library (separate from product/page uploads). */
+export async function adminUploadMedia(files: File[], folder = ""): Promise<UploadedImage[]> {
+  if (!isApiConfigured) throw new ApiError("NEXT_PUBLIC_API_URL is not configured", 0)
+  if (files.length === 0) return []
+
+  const form = new FormData()
+  if (folder) form.append("folder", folder)
+  for (const file of files) form.append("files", file)
+
+  const token = getAdminToken()
+  const headers: Record<string, string> = { Accept: "application/json" }
+  if (token) headers["Authorization"] = `Bearer ${token}`
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/admin/uploads/media`, { method: "POST", headers, body: form })
+  } catch (err) {
+    throw new ApiError(err instanceof Error ? err.message : "Network request failed", 0)
+  }
+  const isJson = response.headers.get("content-type")?.includes("application/json")
+  const payload = isJson ? await response.json().catch(() => null) : null
+  if (!response.ok) {
+    const message = (payload && (payload.message || payload.error)) || `Upload failed (${response.status})`
+    throw new ApiError(message, response.status)
+  }
+  return (payload?.files as UploadedImage[]) ?? []
+}
+
+/* ---------------------- CMS Phase 5: Navigation --------------------- */
+
+export type NavPlacement = "HEADER" | "FOOTER" | "MOBILE" | "QUICK_LINKS"
+
+export interface AdminNavigationItem {
+  id: string
+  labelUa: string
+  labelRu: string
+  labelEn: string
+  url: string
+  placement: NavPlacement
+  parentId: string | null
+  sortOrder: number
+  isActive: boolean
+  openInNewTab: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type AdminNavigationInput = Partial<Omit<AdminNavigationItem, "id" | "createdAt" | "updatedAt">>
+
+export async function adminGetNavigation(placement?: NavPlacement): Promise<AdminNavigationItem[]> {
+  const qs = placement ? `?placement=${placement}` : ""
+  const data = await adminRequest<{ items: AdminNavigationItem[] }>(`/api/admin/navigation${qs}`, { method: "GET" })
+  return data.items
+}
+
+export async function adminCreateNavigationItem(input: AdminNavigationInput): Promise<AdminNavigationItem> {
+  const data = await adminRequest<{ item: AdminNavigationItem }>("/api/admin/navigation", {
+    method: "POST",
+    body: input,
+  })
+  return data.item
+}
+
+export async function adminUpdateNavigationItem(
+  id: string,
+  input: AdminNavigationInput,
+): Promise<AdminNavigationItem> {
+  const data = await adminRequest<{ item: AdminNavigationItem }>(`/api/admin/navigation/${id}`, {
+    method: "PATCH",
+    body: input,
+  })
+  return data.item
+}
+
+export async function adminDeleteNavigationItem(id: string): Promise<void> {
+  await adminRequest(`/api/admin/navigation/${id}`, { method: "DELETE" })
+}
+
+/* ------------------ CMS Phase 5: Page version history ---------------- */
+
+export interface AdminPageRevision {
+  id: string
+  pageId: string
+  slug: string
+  createdById: string | null
+  createdAt: string
+}
+
+export async function adminGetPageRevisions(slug: string): Promise<AdminPageRevision[]> {
+  const data = await adminRequest<{ revisions: AdminPageRevision[] }>(`/api/admin/pages/${slug}/revisions`, {
+    method: "GET",
+  })
+  return data.revisions
+}
+
+export async function adminGetPageRevision(
+  slug: string,
+  id: string,
+): Promise<AdminPageRevision & { snapshot: Record<string, unknown> }> {
+  const data = await adminRequest<{ revision: AdminPageRevision & { snapshot: Record<string, unknown> } }>(
+    `/api/admin/pages/${slug}/revisions/${id}`,
+    { method: "GET" },
+  )
+  return data.revision
+}
+
+export async function adminRestorePageRevision(slug: string, id: string): Promise<AdminSitePage> {
+  const data = await adminRequest<{ page: AdminSitePage }>(`/api/admin/pages/${slug}/revisions/${id}/restore`, {
+    method: "POST",
+  })
+  return data.page
+}
+
+/* ----------------------- CMS Phase 5: Audit log --------------------- */
+
+export interface AdminAuditLogEntry {
+  id: string
+  action: string
+  entityType: string
+  entityId: string | null
+  details: unknown
+  createdAt: string
+  admin: { id: string; email: string; name: string | null } | null
+}
+
+export async function adminGetAuditLog(
+  opts: { limit?: number; entityType?: string; action?: string } = {},
+): Promise<AdminAuditLogEntry[]> {
+  const params = new URLSearchParams()
+  if (opts.limit) params.set("limit", String(opts.limit))
+  if (opts.entityType) params.set("entityType", opts.entityType)
+  if (opts.action) params.set("action", opts.action)
+  const qs = params.toString()
+  const data = await adminRequest<{ logs: AdminAuditLogEntry[] }>(`/api/admin/audit-log${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+  })
+  return data.logs
+}
+
+/* ------------------------ CMS Phase 5: Backups ---------------------- */
+
+/** Downloads a JSON backup of all CMS content (pages, nav, media, settings). */
+export async function adminDownloadBackup(): Promise<void> {
+  if (!isApiConfigured) throw new ApiError("NEXT_PUBLIC_API_URL is not configured", 0)
+  const token = getAdminToken()
+  const headers: Record<string, string> = { Accept: "application/json" }
+  if (token) headers["Authorization"] = `Bearer ${token}`
+  const response = await fetch(`${API_BASE_URL}/api/admin/backups/export`, { method: "GET", headers })
+  if (!response.ok) throw new ApiError(`Backup failed (${response.status})`, response.status)
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = `cms-backup-${new Date().toISOString().slice(0, 10)}.json`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+/* ------------------ CMS Phase 5: Dashboard status ------------------- */
+
+export interface AdminStatus {
+  dbConfigured: boolean
+  dbReachable: boolean
+  source: "database" | "files"
+  counts: {
+    products: number
+    activeProducts: number
+    orders: number
+    newOrders: number
+    users: number
+    pages: number
+    draftPages: number
+    media: number
+  }
+  recent: { id: string; action: string; entityType: string; entityId: string | null; createdAt: string }[]
+}
+
+export async function adminGetStatus(): Promise<AdminStatus> {
+  return adminRequest<AdminStatus>("/api/admin/status", { method: "GET" })
 }
 
 /**

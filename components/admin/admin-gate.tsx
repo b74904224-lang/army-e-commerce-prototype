@@ -77,7 +77,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdminNav email={data?.admin.email ?? null} />
+      <AdminNav profile={data?.admin ?? null} />
       <main className="mx-auto w-full max-w-6xl px-4 py-8">{children}</main>
     </div>
   )

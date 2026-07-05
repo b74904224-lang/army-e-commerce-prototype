@@ -83,6 +83,43 @@ export function useSitePage(slug: string): { page: SitePageContent | null; isLoa
   return { page: hasContent ? page : null, isLoading }
 }
 
+/* -------------------- Custom navigation (menu builder) ---------------- */
+
+/** A CMS-managed navigation link created in the admin Menu Builder. */
+export interface CustomNavItem {
+  id: string
+  labelUa: string
+  labelRu: string
+  labelEn: string
+  url: string
+  parentId: string | null
+  sortOrder: number
+  openInNewTab: boolean
+}
+
+export interface CustomNavGroups {
+  HEADER: CustomNavItem[]
+  FOOTER: CustomNavItem[]
+  MOBILE: CustomNavItem[]
+  QUICK_LINKS: CustomNavItem[]
+}
+
+const EMPTY_NAV_GROUPS: CustomNavGroups = { HEADER: [], FOOTER: [], MOBILE: [], QUICK_LINKS: [] }
+
+/**
+ * Fetches CMS-managed custom navigation links, grouped by placement. Additive:
+ * the storefront renders its built-in links first, then appends these. Returns
+ * empty groups while loading or when the API is unavailable.
+ */
+export function useCustomNavItems(): { groups: CustomNavGroups; isLoading: boolean } {
+  const { data, isLoading } = useSWR<{ items: CustomNavGroups }>(
+    isApiConfigured ? "/api/pages/nav-items" : null,
+    swrFetcher,
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+  return { groups: data?.items ?? EMPTY_NAV_GROUPS, isLoading }
+}
+
 /* ----------------------------- Settings ------------------------------- */
 
 export interface SiteSettingsContent {

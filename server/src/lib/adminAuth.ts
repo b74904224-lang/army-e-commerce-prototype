@@ -12,12 +12,16 @@ import type { SignOptions } from "jsonwebtoken"
 import bcrypt from "bcryptjs"
 import { env } from "../config/env.js"
 import { withDb, isDbConfigured } from "./db.js"
+import { isAdminCapableRole, type AdminRole } from "./permissions.js"
 
 export interface AdminJwtPayload {
   sub: string // admin user id
   email: string
   name: string | null
-  role: "ADMIN"
+  // CMS Phase 5: token now carries the actual admin-capable role (ADMIN,
+  // MANAGER, CONTENT_EDITOR, ORDERS_MANAGER). Older tokens only ever had
+  // "ADMIN", which is still valid.
+  role: AdminRole
   scope: "admin"
 }
 
@@ -26,7 +30,7 @@ interface AdminUserRow {
   email: string
   name: string | null
   passwordHash: string
-  role: "USER" | "ADMIN"
+  role: "USER" | "ADMIN" | "MANAGER" | "CONTENT_EDITOR" | "ORDERS_MANAGER"
 }
 
 /** True only when a database is configured (does not open a connection). */
@@ -41,7 +45,9 @@ export function signAdminToken(payload: Omit<AdminJwtPayload, "scope">): string 
 export function verifyAdminToken(token: string): AdminJwtPayload | null {
   try {
     const decoded = jwt.verify(token, env.jwtSecret) as Partial<AdminJwtPayload>
-    if (decoded?.scope !== "admin" || decoded?.role !== "ADMIN" || !decoded.sub) return null
+    // Must be an admin-scoped token for an admin-capable role. A regular
+    // customer JWT (no scope/role) can never pass.
+    if (decoded?.scope !== "admin" || !decoded.sub || !isAdminCapableRole(decoded.role)) return null
     return decoded as AdminJwtPayload
   } catch {
     return null
@@ -70,7 +76,9 @@ export async function verifyAdminCredentials(
   const hash = user?.passwordHash ?? "$2a$12$0000000000000000000000000000000000000000000000000000"
   const passwordOk = await bcrypt.compare(password, hash).catch(() => false)
 
-  if (!user || user.role !== "ADMIN" || !passwordOk) return null
+  // Any admin-capable role (ADMIN / MANAGER / CONTENT_EDITOR / ORDERS_MANAGER)
+  // may sign in; plain USER accounts cannot.
+  if (!user || !isAdminCapableRole(user.role) || !passwordOk) return null
 
-  return { sub: user.id, email: user.email, name: user.name, role: "ADMIN" }
+  return { sub: user.id, email: user.email, name: user.name, role: user.role }
 }

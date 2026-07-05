@@ -20,7 +20,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Loader2, Search, Shield, ShieldOff } from "lucide-react"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { ROLE_LABELS } from "@/lib/admin-permissions"
+import { Loader2, Search } from "lucide-react"
+
+const ASSIGNABLE_ROLES: AdminUser["role"][] = ["USER", "ADMIN", "MANAGER", "CONTENT_EDITOR", "ORDERS_MANAGER"]
 
 export default function AdminUsersPage() {
   const { data, error, isLoading, mutate } = useSWR<{ users: AdminUser[] }>(
@@ -54,9 +64,9 @@ export default function AdminUsersPage() {
     })
   }, [users, query, roleFilter])
 
-  async function toggleRole(user: AdminUser) {
+  async function changeRole(user: AdminUser, nextRole: AdminUser["role"]) {
+    if (nextRole === user.role) return
     setActionError(null)
-    const nextRole: AdminUser["role"] = user.role === "ADMIN" ? "USER" : "ADMIN"
     setBusyId(user.id)
     try {
       await adminUpdateUserRole(user.id, nextRole)
@@ -99,8 +109,8 @@ export default function AdminUsersPage() {
             className="pl-9"
           />
         </div>
-        <div className="flex gap-2">
-          {(["ALL", "ADMIN", "USER"] as const).map((r) => (
+        <div className="flex flex-wrap gap-2">
+          {(["ALL", ...ASSIGNABLE_ROLES] as const).map((r) => (
             <Button
               key={r}
               type="button"
@@ -108,7 +118,7 @@ export default function AdminUsersPage() {
               variant={roleFilter === r ? "default" : "outline"}
               onClick={() => setRoleFilter(r)}
             >
-              {r === "ALL" ? "Усі" : r}
+              {r === "ALL" ? "Усі" : (ROLE_LABELS[r] ?? r)}
             </Button>
           ))}
         </div>
@@ -154,29 +164,38 @@ export default function AdminUsersPage() {
                         <TableCell className="text-muted-foreground">{user.phone ?? "—"}</TableCell>
                         <TableCell className="text-muted-foreground">{user.orderCount ?? 0}</TableCell>
                         <TableCell>
-                          <Badge variant={user.role === "ADMIN" ? "default" : "secondary"}>{user.role}</Badge>
+                          <Badge variant={user.role === "ADMIN" ? "default" : "secondary"}>
+                            {ROLE_LABELS[user.role] ?? user.role}
+                          </Badge>
                         </TableCell>
                         <TableCell className="text-muted-foreground">
                           {new Date(user.createdAt).toLocaleDateString("uk-UA")}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={isSelf || busyId === user.id}
-                            title={isSelf ? "Не можна змінити власну роль" : undefined}
-                            onClick={() => toggleRole(user)}
-                          >
+                          <div className="flex items-center justify-end gap-2">
                             {busyId === user.id ? (
-                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : user.role === "ADMIN" ? (
-                              <ShieldOff className="mr-2 h-4 w-4" />
-                            ) : (
-                              <Shield className="mr-2 h-4 w-4" />
-                            )}
-                            {user.role === "ADMIN" ? "Зняти адміна" : "Зробити адміном"}
-                          </Button>
+                              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                            ) : null}
+                            <Select
+                              value={user.role}
+                              disabled={isSelf || busyId === user.id}
+                              onValueChange={(v) => changeRole(user, v as AdminUser["role"])}
+                            >
+                              <SelectTrigger
+                                className="w-[190px]"
+                                title={isSelf ? "Не можна змінити власну роль" : undefined}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {ASSIGNABLE_ROLES.map((r) => (
+                                  <SelectItem key={r} value={r}>
+                                    {ROLE_LABELS[r] ?? r}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </TableCell>
                       </TableRow>
                     )

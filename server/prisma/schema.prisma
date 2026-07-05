@@ -26,6 +26,16 @@ datasource db {
 enum Role {
   USER
   ADMIN
+  // CMS Phase 5 roles (additive). Existing rows are USER/ADMIN and are never
+  // changed by the migration. These grant scoped admin-panel access:
+  //   MANAGER        -> products, categories, pages, homepage, settings, orders
+  //   CONTENT_EDITOR -> pages, homepage, media
+  //   ORDERS_MANAGER -> orders only
+  // ADMIN keeps full access. Permission mapping lives in
+  // server/src/lib/permissions.ts (single source of truth).
+  MANAGER
+  CONTENT_EDITOR
+  ORDERS_MANAGER
 }
 
 enum PriceMode {
@@ -300,5 +310,76 @@ model AdminLog {
 
   @@index([adminUserId])
   @@index([entityType])
+  @@index([createdAt])
   @@map("admin_logs")
+}
+
+// CMS Phase 5: Media Library. Stores metadata for admin-uploaded CMS images.
+// ADDITIVE + ISOLATED: files live under public/uploads/media/… and are NEVER
+// mixed with product images (public/images/products-real) or the product
+// upload folder. Deleting a MediaAsset only affects rows/files created here.
+model MediaAsset {
+  id           String   @id @default(cuid())
+  url          String
+  filename     String
+  originalName String   @default("")
+  mimeType     String   @default("")
+  size         Int      @default(0)
+  width        Int?
+  height       Int?
+  altUa        String   @default("")
+  altRu        String   @default("")
+  altEn        String   @default("")
+  folder       String   @default("")
+  // Soft-archive flag so images referenced elsewhere can be hidden without
+  // breaking existing references.
+  isArchived   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isArchived])
+  @@index([createdAt])
+  @@map("media_assets")
+}
+
+// CMS Phase 5: Menu Builder. Editable navigation links per placement.
+// ADDITIVE + OPTIONAL: the storefront keeps its built-in system links
+// (Новинки, Про бренд, Товар, Блог, Контакти) as the fallback and merges these
+// CMS-managed links after them. Never references products/orders.
+model NavigationItem {
+  id          String   @id @default(cuid())
+  labelUa     String   @default("")
+  labelRu     String   @default("")
+  labelEn     String   @default("")
+  url         String   @default("/")
+  // HEADER | FOOTER | MOBILE | QUICK_LINKS
+  placement   String   @default("HEADER")
+  parentId    String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  openInNewTab Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([placement])
+  @@index([isActive])
+  @@map("navigation_items")
+}
+
+// CMS Phase 5: Version history for CMS pages ONLY (never products).
+// Stores a JSON snapshot of a SitePage before each save so an admin can view
+// and restore previous versions. pageId references SitePage.id but is kept as a
+// plain indexed string (no FK cascade) to avoid destructive constraints.
+model SitePageRevision {
+  id          String   @id @default(cuid())
+  pageId      String
+  slug        String   @default("")
+  snapshot    Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([pageId])
+  @@index([slug])
+  @@index([createdAt])
+  @@map("site_page_revisions")
 }

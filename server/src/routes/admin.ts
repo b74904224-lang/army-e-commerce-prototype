@@ -15,7 +15,25 @@ import {
   verifyAdminCredentials,
   signAdminToken,
   isAdminAuthConfigured,
+  verifyAdminToken,
 } from "../lib/adminAuth.js"
+import { roleHasPermission, permissionsForRole, type Permission } from "../lib/permissions.js"
+import {
+  listMedia,
+  updateMedia,
+  archiveMedia,
+  getMedia,
+  deleteMediaRow,
+} from "../store/media.js"
+import {
+  listNavigation,
+  createNavigationItem,
+  updateNavigationItem,
+  deleteNavigationItem,
+  isNavPlacement,
+  NAV_PLACEMENTS,
+} from "../store/navigation.js"
+import { listRevisions, getRevision } from "../store/revisions.js"
 import { getPrisma, tryDb } from "../lib/db.js"
 import { env } from "../config/env.js"
 
@@ -48,12 +66,28 @@ adminRouter.post("/login", adminLoginLimiter, validateBody(adminLoginSchema), as
     return res.status(401).json({ success: false, message: "Invalid credentials" })
   }
   const token = signAdminToken(admin)
-  res.json({ token, admin: { email: admin.email, name: admin.name, role: admin.role } })
+  res.json({
+    token,
+    admin: {
+      email: admin.email,
+      name: admin.name,
+      role: admin.role,
+      permissions: permissionsForRole(admin.role),
+    },
+  })
 })
 
-// GET /api/admin/me — confirm the current admin session (used by the frontend gate).
+// GET /api/admin/me — confirm the current admin session (used by the frontend
+// gate). Returns the role + resolved permission list so the UI can hide areas.
 adminRouter.get("/me", requireAdmin, (req, res) => {
-  res.json({ admin: { email: req.admin!.email, name: req.admin!.name, role: req.admin!.role } })
+  res.json({
+    admin: {
+      email: req.admin!.email,
+      name: req.admin!.name,
+      role: req.admin!.role,
+      permissions: permissionsForRole(req.admin!.role),
+    },
+  })
 })
 
 /* ----------------------------- Helpers ------------------------------- */
@@ -79,6 +113,47 @@ async function logAction(
 function dbUnavailable(res: import("express").Response) {
   return res.status(503).json({ success: false, message: "Database is temporarily unavailable." })
 }
+
+/* --------------------------- Permissions ----------------------------- */
+// CMS Phase 5: centralized role-based access control. Rather than sprinkle a
+// guard onto every route (error-prone), we map path prefixes to the permission
+// they require and enforce it once here. This runs BEFORE each route's own
+// requireAdmin, so it re-verifies the token and sets req.admin itself, then
+// checks the role. ADMIN passes everything. Unmapped paths (e.g. /status, /me,
+// generic reads) fall through to the per-route requireAdmin as before.
+
+const PERMISSION_PREFIXES: { prefix: string; permission: Permission }[] = [
+  { prefix: "/products", permission: "products" },
+  { prefix: "/new-arrivals", permission: "products" },
+  { prefix: "/categories", permission: "categories" },
+  { prefix: "/pages", permission: "pages" },
+  { prefix: "/homepage", permission: "homepage" },
+  { prefix: "/media", permission: "media" },
+  { prefix: "/navigation", permission: "navigation" },
+  { prefix: "/settings", permission: "settings" },
+  { prefix: "/orders", permission: "orders" },
+  { prefix: "/users", permission: "users" },
+  { prefix: "/audit-log", permission: "audit" },
+  { prefix: "/backups", permission: "backups" },
+]
+
+adminRouter.use((req, res, next) => {
+  const match = PERMISSION_PREFIXES.find((p) => req.path === p.prefix || req.path.startsWith(`${p.prefix}/`))
+  if (!match) return next() // not a permission-scoped area; per-route guard still applies
+
+  // Verify the admin token here (idempotent with per-route requireAdmin).
+  const header = req.headers.authorization
+  const token = header?.startsWith("Bearer ") ? header.slice(7) : null
+  const payload = token ? verifyAdminToken(token) : null
+  if (!payload) {
+    return res.status(401).json({ success: false, message: "Admin authentication required" })
+  }
+  req.admin = payload
+  if (!roleHasPermission(payload.role, match.permission)) {
+    return res.status(403).json({ success: false, message: "Недостатньо прав для цієї дії." })
+  }
+  next()
+})
 
 /* ----------------------------- Products ------------------------------ */
 
@@ -675,8 +750,11 @@ adminRouter.get("/users", requireAdmin, async (_req, res) => {
 })
 
 // PATCH /api/admin/users/:id/role — change a user's role. Guards against
-// demoting the last remaining ADMIN so the panel can never be locked out.
-const roleSchema = z.object({ role: z.enum(["USER", "ADMIN"]) })
+// removing the last remaining ADMIN (any transition away from ADMIN) so the
+// panel can never be locked out. Only ADMINs reach here (users permission).
+const roleSchema = z.object({
+  role: z.enum(["USER", "ADMIN", "MANAGER", "CONTENT_EDITOR", "ORDERS_MANAGER"]),
+})
 
 adminRouter.patch("/users/:id/role", requireAdmin, validateBody(roleSchema), async (req, res) => {
   const db = getPrisma()
@@ -686,8 +764,10 @@ adminRouter.patch("/users/:id/role", requireAdmin, validateBody(roleSchema), asy
   const result = await tryDb(async (d) => {
     const target = await d.user.findUnique({ where: { id: req.params.id }, select: { id: true, role: true } })
     if (!target) return { error: "notfound" as const }
-    // Prevent removing the last ADMIN.
-    if (target.role === "ADMIN" && role === "USER") {
+    // Prevent removing the last ADMIN — block ANY change that would demote the
+    // final admin (to USER or any scoped role). Also blocks self-demotion when
+    // this is the last admin.
+    if (target.role === "ADMIN" && role !== "ADMIN") {
       const adminCount = await d.user.count({ where: { role: "ADMIN" } })
       if (adminCount <= 1) return { error: "lastadmin" as const }
     }
@@ -769,6 +849,26 @@ adminRouter.get("/pages/:slug", requireAdmin, async (req, res) => {
 async function upsertPage(slug: string, body: z.infer<typeof pageUpsertSchema>, adminSub?: string) {
   const { PAGE_DEFINITIONS, sanitizeBlocks } = await import("../store/pages.js")
   const def = PAGE_DEFINITIONS.find((p) => p.slug === slug)
+
+  // CMS Phase 5: snapshot the current row (if any) into version history BEFORE
+  // mutating it. Best-effort — never blocks the save.
+  const db0 = getPrisma()
+  if (db0) {
+    try {
+      const existingRow = await db0.sitePage.findUnique({ where: { slug } })
+      if (existingRow) {
+        const { recordRevision } = await import("../store/revisions.js")
+        await recordRevision(db0, {
+          pageId: existingRow.id,
+          slug,
+          snapshot: existingRow as unknown as object,
+          createdById: adminSub ?? null,
+        })
+      }
+    } catch {
+      // ignore — history is non-critical
+    }
+  }
 
   // Normalize blocks once (safe, well-typed array or null) so create + update
   // both persist identical, sanitized JSON.
@@ -945,6 +1045,81 @@ adminRouter.post("/pages/:slug/archive", requireAdmin, async (req, res) => {
   res.json({ page: result.value })
 })
 
+/* -------------------- Page version history (CMS only) ----------------- */
+// CMS Phase 5. Snapshots are recorded automatically in upsertPage before each
+// save. These read/restore endpoints apply ONLY to CMS pages, never products.
+
+// GET /api/admin/pages/:slug/revisions — list previous versions (metadata only).
+adminRouter.get("/pages/:slug/revisions", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const revisions = await listRevisions(req.params.slug)
+  res.json({ revisions })
+})
+
+// GET /api/admin/pages/:slug/revisions/:id — one revision with its full snapshot.
+adminRouter.get("/pages/:slug/revisions/:id", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const revision = await getRevision(req.params.id)
+  if (!revision || revision.slug !== req.params.slug) {
+    return res.status(404).json({ success: false, message: "Версію не знайдено." })
+  }
+  res.json({ revision })
+})
+
+// POST /api/admin/pages/:slug/revisions/:id/restore — restore a previous
+// version. The current row is snapshotted first (inside upsertPage), so a
+// restore is itself undoable.
+adminRouter.post("/pages/:slug/revisions/:id/restore", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const revision = await getRevision(req.params.id)
+  if (!revision || revision.slug !== req.params.slug) {
+    return res.status(404).json({ success: false, message: "Версію не знайдено." })
+  }
+  const snap = revision.snapshot as Record<string, unknown>
+  // Rebuild an upsert body from the snapshot's editable fields only. Unknown /
+  // system fields (id, timestamps) are ignored; blocks are re-sanitized.
+  const body: z.infer<typeof pageUpsertSchema> = {
+    titleUa: typeof snap.titleUa === "string" ? snap.titleUa : undefined,
+    titleRu: typeof snap.titleRu === "string" ? snap.titleRu : undefined,
+    titleEn: typeof snap.titleEn === "string" ? snap.titleEn : undefined,
+    contentUa: typeof snap.contentUa === "string" ? snap.contentUa : undefined,
+    contentRu: typeof snap.contentRu === "string" ? snap.contentRu : undefined,
+    contentEn: typeof snap.contentEn === "string" ? snap.contentEn : undefined,
+    metaTitleUa: (snap.metaTitleUa as string | null) ?? null,
+    metaTitleRu: (snap.metaTitleRu as string | null) ?? null,
+    metaTitleEn: (snap.metaTitleEn as string | null) ?? null,
+    metaDescriptionUa: (snap.metaDescriptionUa as string | null) ?? null,
+    metaDescriptionRu: (snap.metaDescriptionRu as string | null) ?? null,
+    metaDescriptionEn: (snap.metaDescriptionEn as string | null) ?? null,
+    isActive: typeof snap.isActive === "boolean" ? snap.isActive : undefined,
+    showInHeader: typeof snap.showInHeader === "boolean" ? snap.showInHeader : undefined,
+    showInFooter: typeof snap.showInFooter === "boolean" ? snap.showInFooter : undefined,
+    showInMobileMenu: typeof snap.showInMobileMenu === "boolean" ? snap.showInMobileMenu : undefined,
+    showInQuickLinks: typeof snap.showInQuickLinks === "boolean" ? snap.showInQuickLinks : undefined,
+    headerGroup: (snap.headerGroup as string | null) ?? null,
+    footerGroup: (snap.footerGroup as string | null) ?? null,
+    navLabelUa: (snap.navLabelUa as string | null) ?? null,
+    navLabelRu: (snap.navLabelRu as string | null) ?? null,
+    navLabelEn: (snap.navLabelEn as string | null) ?? null,
+    sortOrder: typeof snap.sortOrder === "number" ? snap.sortOrder : undefined,
+    coverImage: (snap.coverImage as string | null) ?? null,
+    pageType: (["DEFAULT", "LANDING", "INFO"].includes(snap.pageType as string)
+      ? (snap.pageType as "DEFAULT" | "LANDING" | "INFO")
+      : undefined),
+    blocks: Array.isArray(snap.blocks) ? (snap.blocks as Record<string, unknown>[]) : undefined,
+    status: (["DRAFT", "PUBLISHED", "ARCHIVED"].includes(snap.status as string)
+      ? (snap.status as "DRAFT" | "PUBLISHED" | "ARCHIVED")
+      : undefined),
+  }
+  const result = await upsertPage(req.params.slug, body, req.admin!.sub)
+  if (!result.ok) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "restore", "page", req.params.slug, { revisionId: req.params.id })
+  res.json({ page: result.value })
+})
+
 /* ----------------------------- Settings ------------------------------ */
 
 // GET /api/admin/settings — full settings object (DB overrides + fallbacks).
@@ -1112,25 +1287,256 @@ adminRouter.delete("/homepage/sections/:id", requireAdmin, async (req, res) => {
 adminRouter.get("/status", requireAdmin, async (_req, res) => {
   const db = getPrisma()
   const dbConfigured = env.dbConfigured
+  const emptyCounts = {
+    products: 0,
+    activeProducts: 0,
+    orders: 0,
+    newOrders: 0,
+    users: 0,
+    pages: 0,
+    draftPages: 0,
+    media: 0,
+  }
   if (!db) {
-    return res.json({
-      dbConfigured,
-      dbReachable: false,
-      source: "files",
-      counts: { products: 0, orders: 0, users: 0 },
-    })
+    return res.json({ dbConfigured, dbReachable: false, source: "files", counts: emptyCounts, recent: [] })
   }
   const result = await tryDb(async (d) => {
-    const [products, orders, users] = await Promise.all([d.product.count(), d.order.count(), d.user.count()])
-    return { products, orders, users }
+    // CMS Phase 5: extended, still-cheap counts for the dashboard. Each is a
+    // single indexed COUNT; recent actions is a small ordered read.
+    const [products, activeProducts, orders, newOrders, users, pages, draftPages, media, recent] =
+      await Promise.all([
+        d.product.count(),
+        d.product.count({ where: { isActive: true } }),
+        d.order.count(),
+        d.order.count({ where: { status: "NEW" } }),
+        d.user.count(),
+        d.sitePage.count(),
+        d.sitePage.count({ where: { status: "DRAFT" } }),
+        d.mediaAsset.count({ where: { isArchived: false } }),
+        d.adminLog.findMany({ orderBy: { createdAt: "desc" }, take: 6 }),
+      ])
+    return {
+      counts: { products, activeProducts, orders, newOrders, users, pages, draftPages, media },
+      recent: recent.map((r) => ({
+        id: r.id,
+        action: r.action,
+        entityType: r.entityType,
+        entityId: r.entityId,
+        createdAt: r.createdAt,
+      })),
+    }
   }, "admin.status")
   if (!result.ok) {
-    return res.json({
-      dbConfigured,
-      dbReachable: false,
-      source: "files",
-      counts: { products: 0, orders: 0, users: 0 },
-    })
+    return res.json({ dbConfigured, dbReachable: false, source: "files", counts: emptyCounts, recent: [] })
   }
-  res.json({ dbConfigured, dbReachable: true, source: "database", counts: result.value })
+  res.json({
+    dbConfigured,
+    dbReachable: true,
+    source: "database",
+    counts: result.value.counts,
+    recent: result.value.recent,
+  })
+})
+
+/* --------------------------- Media Library --------------------------- */
+// CMS Phase 5. Uploads happen via POST /api/admin/uploads/media (uploads.ts).
+// These routes manage existing MediaAsset rows. Guarded by the `media`
+// permission via the path-prefix guard above.
+
+// GET /api/admin/media?folder=&includeArchived=
+adminRouter.get("/media", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return res.json({ media: [], source: "files" })
+  const includeArchived = req.query.includeArchived === "true"
+  const folder = typeof req.query.folder === "string" ? req.query.folder : undefined
+  const media = await listMedia({ includeArchived, folder })
+  res.json({ media, source: "database" })
+})
+
+const mediaUpdateSchema = z.object({
+  altUa: z.string().max(300).optional(),
+  altRu: z.string().max(300).optional(),
+  altEn: z.string().max(300).optional(),
+  isArchived: z.boolean().optional(),
+})
+
+// PATCH /api/admin/media/:id — edit alt text / archive flag.
+adminRouter.patch("/media/:id", requireAdmin, validateBody(mediaUpdateSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const updated = await updateMedia(req.params.id, req.body as z.infer<typeof mediaUpdateSchema>)
+  if (!updated) return res.status(404).json({ success: false, message: "Медіа не знайдено." })
+  await logAction(req.admin!.sub, "update", "media", req.params.id)
+  res.json({ media: updated })
+})
+
+// DELETE /api/admin/media/:id?hard=true — soft-archive by default; hard delete
+// removes the row AND the file from disk (Media Library files only).
+adminRouter.delete("/media/:id", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const hard = req.query.hard === "true"
+  const existing = await getMedia(req.params.id)
+  if (!existing) return res.status(404).json({ success: false, message: "Медіа не знайдено." })
+
+  if (hard) {
+    // Delete the physical file too. Path is derived strictly from our own
+    // MEDIA_UPLOADS_DIR + stored folder/filename, so it can never escape.
+    try {
+      const { MEDIA_UPLOADS_DIR, safeSlugFolder } = await import("../lib/uploads.js")
+      const nodePath = await import("node:path")
+      const { unlink } = await import("node:fs/promises")
+      const abs = nodePath.join(MEDIA_UPLOADS_DIR, safeSlugFolder(existing.folder), existing.filename)
+      if (abs.startsWith(MEDIA_UPLOADS_DIR)) await unlink(abs).catch(() => {})
+    } catch {
+      // ignore file-system errors; row deletion still proceeds
+    }
+    await deleteMediaRow(req.params.id)
+    await logAction(req.admin!.sub, "delete", "media", req.params.id, { hard: true })
+    return res.json({ success: true })
+  }
+
+  await archiveMedia(req.params.id)
+  await logAction(req.admin!.sub, "archive", "media", req.params.id)
+  res.json({ success: true })
+})
+
+/* --------------------------- Navigation ------------------------------ */
+// CMS Phase 5 menu builder. Guarded by the `navigation` permission.
+
+// GET /api/admin/navigation?placement=
+adminRouter.get("/navigation", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return res.json({ items: [], source: "files" })
+  const placement =
+    typeof req.query.placement === "string" && isNavPlacement(req.query.placement)
+      ? req.query.placement
+      : undefined
+  const items = await listNavigation({ placement })
+  res.json({ items, source: "database" })
+})
+
+const navItemSchema = z.object({
+  labelUa: z.string().max(120).default(""),
+  labelRu: z.string().max(120).default(""),
+  labelEn: z.string().max(120).default(""),
+  url: z.string().max(500).default("/"),
+  placement: z.enum(NAV_PLACEMENTS).default("HEADER"),
+  parentId: z.string().nullable().optional(),
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+  isActive: z.boolean().optional(),
+  openInNewTab: z.boolean().optional(),
+})
+
+// POST /api/admin/navigation — create a link.
+adminRouter.post("/navigation", requireAdmin, validateBody(navItemSchema), async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const item = await createNavigationItem(req.body as z.infer<typeof navItemSchema>)
+  if (!item) return dbUnavailable(res)
+  await logAction(req.admin!.sub, "create", "navigation", item.id)
+  res.status(201).json({ item })
+})
+
+// PATCH /api/admin/navigation/:id — edit a link.
+adminRouter.patch(
+  "/navigation/:id",
+  requireAdmin,
+  validateBody(navItemSchema.partial()),
+  async (req, res) => {
+    const db = getPrisma()
+    if (!db) return dbUnavailable(res)
+    const item = await updateNavigationItem(req.params.id, req.body as Partial<z.infer<typeof navItemSchema>>)
+    if (!item) return res.status(404).json({ success: false, message: "Пункт меню не знайдено." })
+    await logAction(req.admin!.sub, "update", "navigation", req.params.id)
+    res.json({ item })
+  },
+)
+
+// DELETE /api/admin/navigation/:id
+adminRouter.delete("/navigation/:id", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const ok = await deleteNavigationItem(req.params.id)
+  if (!ok) return res.status(404).json({ success: false, message: "Пункт меню не знайдено." })
+  await logAction(req.admin!.sub, "delete", "navigation", req.params.id)
+  res.json({ success: true })
+})
+
+/* ---------------------------- Audit log ------------------------------ */
+// CMS Phase 5. Read-only view of AdminLog. Guarded by the `audit` permission
+// (ADMIN only).
+
+// GET /api/admin/audit-log?limit=&entityType=&action=
+adminRouter.get("/audit-log", requireAdmin, async (req, res) => {
+  const db = getPrisma()
+  if (!db) return res.json({ logs: [], source: "files" })
+  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500)
+  const entityType = typeof req.query.entityType === "string" ? req.query.entityType : undefined
+  const action = typeof req.query.action === "string" ? req.query.action : undefined
+
+  const result = await tryDb(async (d) => {
+    const where: Prisma.AdminLogWhereInput = {}
+    if (entityType) where.entityType = entityType
+    if (action) where.action = action
+    const [logs, admins] = await Promise.all([
+      d.adminLog.findMany({ where, orderBy: { createdAt: "desc" }, take: limit }),
+      d.user.findMany({
+        where: { role: { in: ["ADMIN", "MANAGER", "CONTENT_EDITOR", "ORDERS_MANAGER"] } },
+        select: { id: true, email: true, name: true },
+      }),
+    ])
+    const byId = new Map(admins.map((a) => [a.id, a]))
+    return logs.map((l) => ({
+      id: l.id,
+      action: l.action,
+      entityType: l.entityType,
+      entityId: l.entityId,
+      details: l.details,
+      createdAt: l.createdAt,
+      admin: l.adminUserId ? (byId.get(l.adminUserId) ?? null) : null,
+    }))
+  }, "admin.auditLog")
+
+  if (!result.ok) return res.json({ logs: [], source: "files" })
+  res.json({ logs: result.value, source: "database" })
+})
+
+/* ------------------------------ Backups ------------------------------ */
+// CMS Phase 5. Exports CMS-managed content (pages, navigation, media metadata,
+// settings) as a single JSON document for safekeeping. Read-only — never
+// touches products or orders. Guarded by the `backups` permission (ADMIN only).
+
+// GET /api/admin/backups/export
+adminRouter.get("/backups/export", requireAdmin, async (_req, res) => {
+  const db = getPrisma()
+  if (!db) return dbUnavailable(res)
+  const result = await tryDb(async (d) => {
+    const [pages, navigation, media, settings] = await Promise.all([
+      d.sitePage.findMany({ orderBy: { sortOrder: "asc" } }),
+      d.navigationItem.findMany({ orderBy: [{ placement: "asc" }, { sortOrder: "asc" }] }),
+      d.mediaAsset.findMany({ where: { isArchived: false }, orderBy: { createdAt: "desc" } }),
+      d.siteSetting.findMany().catch(() => []),
+    ])
+    return { pages, navigation, media, settings }
+  }, "admin.backup.export")
+  if (!result.ok) return dbUnavailable(res)
+
+  const payload = {
+    version: 1,
+    kind: "cms-backup",
+    exportedAt: new Date().toISOString(),
+    ...result.value,
+  }
+  await logAction(_req.admin!.sub, "export", "backup", undefined, {
+    pages: result.value.pages.length,
+    navigation: result.value.navigation.length,
+    media: result.value.media.length,
+  })
+  res.setHeader("Content-Type", "application/json")
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="cms-backup-${new Date().toISOString().slice(0, 10)}.json"`,
+  )
+  res.send(JSON.stringify(payload, null, 2))
 })

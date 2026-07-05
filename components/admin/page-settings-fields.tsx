@@ -3,12 +3,14 @@
 // Shared navigation + presentation controls for the CMS page editor (create &
 // edit). Purely presentational: it renders inputs and calls back on change.
 
+import Image from "next/image"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { canonical } from "@/lib/site-routes"
 import { FOOTER_GROUPS, HEADER_GROUPS } from "@/lib/nav-groups"
+import { MediaPicker } from "@/components/admin/media-picker"
 import { ExternalLink } from "lucide-react"
 
 export type PageTypeValue = "DEFAULT" | "LANDING" | "INFO"
@@ -232,13 +234,27 @@ export function PageSettingsFields({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="ps-cover">Обкладинка (URL, необов&apos;язково)</Label>
-            <Input
-              id="ps-cover"
-              value={value.coverImage}
-              onChange={(e) => set({ coverImage: e.target.value })}
-              placeholder="https://…"
-            />
+            <Label htmlFor="ps-cover">Обкладинка (необов&apos;язково)</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="ps-cover"
+                value={value.coverImage}
+                onChange={(e) => set({ coverImage: e.target.value })}
+                placeholder="https://…"
+              />
+              <MediaPicker value={value.coverImage} onChange={(url) => set({ coverImage: url })} />
+            </div>
+            {value.coverImage ? (
+              <div className="relative mt-1 h-32 w-full max-w-xs overflow-hidden rounded-md border border-border">
+                <Image
+                  src={value.coverImage || "/placeholder.svg"}
+                  alt="Обкладинка сторінки"
+                  fill
+                  sizes="320px"
+                  className="object-cover"
+                />
+              </div>
+            ) : null}
           </div>
         </div>
       </CardContent>

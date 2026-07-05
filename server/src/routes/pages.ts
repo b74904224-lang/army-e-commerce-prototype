@@ -7,6 +7,7 @@
 
 import { Router } from "express"
 import { getPublicPage, getNavPages } from "../store/pages.js"
+import { getPublicNavigation } from "../store/navigation.js"
 
 export const pagesRouter = Router()
 
@@ -18,6 +19,14 @@ pagesRouter.get("/nav", async (_req, res, next) => {
   } catch (err) {
     next(err)
   }
+})
+
+// CMS Phase 5: custom navigation links (menu builder), grouped by placement.
+// Additive — the storefront keeps its built-in links and appends these.
+// Never 500s: returns empty groups if the DB is unavailable.
+pagesRouter.get("/nav-items", async (_req, res) => {
+  const items = await getPublicNavigation()
+  res.json({ items })
 })
 
 pagesRouter.get("/:slug", async (req, res, next) => {

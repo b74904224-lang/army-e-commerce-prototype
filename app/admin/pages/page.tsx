@@ -1,9 +1,16 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
 import useSWR from "swr"
 import Link from "next/link"
-import { adminFetcher, adminDeletePage, adminUpdatePage, type AdminSitePage } from "@/lib/admin-api"
+import {
+  adminFetcher,
+  adminDeletePage,
+  adminUpdatePage,
+  adminDuplicatePage,
+  type AdminSitePage,
+} from "@/lib/admin-api"
 import { canonical } from "@/lib/site-routes"
 import { ApiError } from "@/lib/api-client"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,7 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Pencil, FileText, Plus, Copy, Check, ExternalLink, Eye, EyeOff } from "lucide-react"
+import { Pencil, FileText, Plus, Copy, CopyPlus, Check, ExternalLink, Eye, EyeOff } from "lucide-react"
 
 function hasContent(p: AdminSitePage): boolean {
   return Boolean((p.contentUa + p.contentRu + p.contentEn).trim())
@@ -78,11 +85,26 @@ export default function AdminPagesPage() {
     { revalidateOnFocus: false },
   )
   const pages = data?.pages ?? []
+  const router = useRouter()
 
   const [filter, setFilter] = useState<Filter>("all")
   const [copied, setCopied] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [duplicating, setDuplicating] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  async function duplicatePage(page: AdminSitePage) {
+    setActionError(null)
+    setDuplicating(page.slug)
+    try {
+      const copy = await adminDuplicatePage(page.slug)
+      await mutate()
+      router.push(`/admin/pages/${copy.slug}`)
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Не вдалося дублювати сторінку.")
+      setDuplicating(null)
+    }
+  }
 
   const visiblePages = useMemo(() => pages.filter((p) => matchesFilter(p, filter)), [pages, filter])
 
@@ -279,6 +301,16 @@ export default function AdminPagesPage() {
                             >
                               <ExternalLink className="h-4 w-4" aria-hidden="true" />
                             </Link>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={duplicating === page.slug}
+                            onClick={() => duplicatePage(page)}
+                            aria-label={`Дублювати ${page.titleUa || page.slug}`}
+                          >
+                            <CopyPlus className="h-4 w-4" aria-hidden="true" />
                           </Button>
                           <Button
                             type="button"
