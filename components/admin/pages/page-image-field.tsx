@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { Upload, X } from "lucide-react"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
+import { MediaPicker } from "@/components/admin/media-picker"
 import { adminUploadPageImages } from "@/lib/admin-api"
 
 interface PageImageFieldProps {
@@ -72,6 +73,7 @@ export function PageImageField({ label, value, folder, onChange }: PageImageFiel
             <Upload className="h-4 w-4" aria-hidden="true" />
             {busy ? "Завантаження…" : value ? "Замінити фото" : "Завантажити фото"}
           </Button>
+          <MediaPicker value={value} onChange={onChange} triggerLabel="З медіатеки" />
           {value ? (
             <Button
               type="button"

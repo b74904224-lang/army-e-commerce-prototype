@@ -2,7 +2,7 @@
 
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
-import { useSiteSettings, useNavPages } from "@/lib/use-site-content"
+import { useSiteSettings, useNavPages, useCustomNavItems, type CustomNavItem } from "@/lib/use-site-content"
 import { FOOTER_GROUPS, footerGroupKey, footerGroupLabel, resolveNavLabel } from "@/lib/nav-groups"
 import Link from "next/link"
 import { Instagram, Facebook, Send, Mail, Phone, MapPin } from "lucide-react"
@@ -71,6 +71,13 @@ export function Footer() {
   const footerPages = navPages.filter((p) => p.showInFooter)
   const quickPages = navPages.filter((p) => p.showInQuickLinks)
   const navTitle = (p: (typeof navPages)[number]) => resolveNavLabel(p, language)
+
+  // CMS Menu Builder links (additive), rendered alongside the built-in footer.
+  const { groups: customNav } = useCustomNavItems()
+  const customLabel = (item: CustomNavItem) =>
+    (language === "ua" ? item.labelUa : language === "ru" ? item.labelRu : item.labelEn) ||
+    item.labelUa ||
+    item.url
 
   // Ungrouped footer pages join the built-in "Information" column; grouped ones
   // render as their own extra columns (in the canonical group order).
@@ -217,6 +224,27 @@ export function Footer() {
                   </Link>
                 </li>
               ))}
+              {customNav.FOOTER.map((item) => (
+                <li key={item.id}>
+                  {item.openInNewTab ? (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-background/70 hover:text-background transition-colors"
+                    >
+                      {customLabel(item)}
+                    </a>
+                  ) : (
+                    <Link
+                      href={item.url}
+                      className="text-background/70 hover:text-background transition-colors"
+                    >
+                      {customLabel(item)}
+                    </Link>
+                  )}
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -264,8 +292,8 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Quick links (opt-in, only when the manager flags pages for them) */}
-        {quickPages.length > 0 && (
+        {/* Quick links (opt-in: manager-flagged pages and/or custom links) */}
+        {(quickPages.length > 0 || customNav.QUICK_LINKS.length > 0) && (
           <nav
             aria-label={t.quickLinks}
             className="mt-12 pt-8 border-t border-background/10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
@@ -279,6 +307,27 @@ export function Footer() {
                 {navTitle(p)}
               </Link>
             ))}
+            {customNav.QUICK_LINKS.map((item) =>
+              item.openInNewTab ? (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm text-background/60 hover:text-background transition-colors"
+                >
+                  {customLabel(item)}
+                </a>
+              ) : (
+                <Link
+                  key={item.id}
+                  href={item.url}
+                  className="text-sm text-background/60 hover:text-background transition-colors"
+                >
+                  {customLabel(item)}
+                </Link>
+              ),
+            )}
           </nav>
         )}
 

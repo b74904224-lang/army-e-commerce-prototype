@@ -3,7 +3,7 @@
 import { Search, User, Heart, ShoppingBag, Menu, X, LogOut, LayoutDashboard, ChevronDown } from "lucide-react"
 import { useStore } from "@/lib/store-context"
 import { routes } from "@/lib/site-routes"
-import { useNavPages } from "@/lib/use-site-content"
+import { useNavPages, useCustomNavItems, type CustomNavItem } from "@/lib/use-site-content"
 import { resolveNavLabel } from "@/lib/nav-groups"
 import Link from "next/link"
 import Image from "next/image"
@@ -45,6 +45,13 @@ export function Header() {
   const headerPages = navPages.filter((p) => p.showInHeader)
   const mobilePages = navPages.filter((p) => p.showInMobileMenu)
   const navTitle = (p: (typeof navPages)[number]) => resolveNavLabel(p, language)
+
+  // CMS Menu Builder links (additive — rendered after the built-in + page links).
+  const { groups: customNav } = useCustomNavItems()
+  const customLabel = (item: CustomNavItem) =>
+    (language === "ua" ? item.labelUa : language === "ru" ? item.labelRu : item.labelEn) ||
+    item.labelUa ||
+    item.url
 
   // Keep the primary nav compact: show a few links inline, collapse the rest.
   const inlineHeaderPages = headerPages.length <= HEADER_INLINE_LIMIT ? headerPages : []
@@ -122,6 +129,27 @@ export function Header() {
                 {navTitle(p)}
               </Link>
             ))}
+            {customNav.HEADER.map((item) =>
+              item.openInNewTab ? (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide"
+                >
+                  {customLabel(item)}
+                </a>
+              ) : (
+                <Link
+                  key={item.id}
+                  href={item.url}
+                  className="text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide"
+                >
+                  {customLabel(item)}
+                </Link>
+              ),
+            )}
             {moreHeaderPages.length > 0 && (
               <div className="relative">
                 <button
@@ -358,6 +386,29 @@ export function Header() {
                   {navTitle(p)}
                 </Link>
               ))}
+              {[...customNav.MOBILE, ...customNav.HEADER].map((item) =>
+                item.openInNewTab ? (
+                  <a
+                    key={item.id}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={closeMobile}
+                    className="text-left text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide py-2"
+                  >
+                    {customLabel(item)}
+                  </a>
+                ) : (
+                  <Link
+                    key={item.id}
+                    href={item.url}
+                    onClick={closeMobile}
+                    className="text-left text-sm font-medium text-foreground hover:text-primary transition-colors uppercase tracking-wide py-2"
+                  >
+                    {customLabel(item)}
+                  </Link>
+                ),
+              )}
 
               {/* Account links */}
               <div className="pt-2 border-t border-border flex flex-col gap-2">

@@ -568,6 +568,44 @@ export async function adminCreatePage(
 }
 
 /**
+ * Duplicates an existing page. Fetches the source page and creates a new
+ * manager page as an unpublished DRAFT copy with a unique slug, so managers can
+ * clone a layout without touching the original or exposing it prematurely.
+ * Navigation flags are cleared to avoid duplicate menu entries.
+ */
+export async function adminDuplicatePage(slug: string): Promise<AdminSitePage> {
+  const source = await adminGetPage(slug)
+  const baseSlug = `${source.slug}-copy`.replace(/[^a-z0-9-]/gi, "-").toLowerCase()
+  const uniqueSlug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`
+  return adminCreatePage({
+    slug: uniqueSlug,
+    titleUa: source.titleUa ? `${source.titleUa} (копія)` : uniqueSlug,
+    titleRu: source.titleRu ? `${source.titleRu} (копия)` : "",
+    titleEn: source.titleEn ? `${source.titleEn} (copy)` : "",
+    contentUa: source.contentUa,
+    contentRu: source.contentRu,
+    contentEn: source.contentEn,
+    blocks: source.blocks,
+    pageType: source.pageType,
+    coverImage: source.coverImage,
+    metaTitleUa: source.metaTitleUa,
+    metaTitleRu: source.metaTitleRu,
+    metaTitleEn: source.metaTitleEn,
+    metaDescriptionUa: source.metaDescriptionUa,
+    metaDescriptionRu: source.metaDescriptionRu,
+    metaDescriptionEn: source.metaDescriptionEn,
+    // A fresh copy starts hidden and out of navigation.
+    status: "DRAFT",
+    isActive: false,
+    showInHeader: false,
+    showInFooter: false,
+    showInMobileMenu: false,
+    showInQuickLinks: false,
+    sortOrder: source.sortOrder,
+  })
+}
+
+/**
  * Archives (soft-hides) a page by default; pass { hard: true } to permanently
  * remove a manager-created page. System pages can only be hidden.
  */
