@@ -64,6 +64,7 @@ function rowToAsset(row: MediaRow): MediaAsset {
 export interface ListMediaOptions {
   search?: string
   includeArchived?: boolean
+  folder?: string
   limit?: number
 }
 
@@ -75,6 +76,7 @@ export async function listMedia(opts: ListMediaOptions = {}): Promise<MediaAsset
       (await db.mediaAsset.findMany({
         where: {
           ...(opts.includeArchived ? {} : { isArchived: false }),
+          ...(opts.folder ? { folder: opts.folder } : {}),
           ...(opts.search
             ? {
                 OR: [

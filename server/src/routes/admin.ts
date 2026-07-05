@@ -30,6 +30,7 @@ import {
   createNavigationItem,
   updateNavigationItem,
   deleteNavigationItem,
+  isNavPlacement,
   NAV_PLACEMENTS,
 } from "../store/navigation.js"
 import { listRevisions, getRevision } from "../store/revisions.js"
@@ -1407,8 +1408,11 @@ adminRouter.delete("/media/:id", requireAdmin, async (req, res) => {
 adminRouter.get("/navigation", requireAdmin, async (req, res) => {
   const db = getPrisma()
   if (!db) return res.json({ items: [], source: "files" })
-  const placement = typeof req.query.placement === "string" ? req.query.placement : undefined
-  const items = await listNavigation(placement)
+  const placement =
+    typeof req.query.placement === "string" && isNavPlacement(req.query.placement)
+      ? req.query.placement
+      : undefined
+  const items = await listNavigation({ placement })
   res.json({ items, source: "database" })
 })
 

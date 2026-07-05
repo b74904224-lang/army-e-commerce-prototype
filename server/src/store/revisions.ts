@@ -4,7 +4,7 @@
 // best-effort and never block the page save itself.
 
 import type { PrismaClient } from "@prisma/client"
-import { withDb, tryDb } from "../lib/db.js"
+import { withDb } from "../lib/db.js"
 
 // Keep at most this many revisions per page (old ones are pruned) to bound
 // storage growth. Restores create a new revision too, so history is preserved.
