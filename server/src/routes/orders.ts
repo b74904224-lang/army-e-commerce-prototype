@@ -37,10 +37,10 @@ ordersRouter.post("/", orderLimiter, validateBody(orderSchema), async (req, res,
   const payload = token ? verifyToken(token) : null
   const owner = payload ? { userId: payload.sub, userEmail: payload.email } : undefined
 
-  // 1 + 2. Build the order with server-authoritative pricing.
+  // 1 + 2. Build the order with server-authoritative pricing (variant-aware).
   let order
   try {
-    order = buildOrder(req.body, owner)
+    order = await buildOrder(req.body, owner)
   } catch (err) {
     if (err instanceof PricingError) {
       return res.status(422).json({

@@ -8,6 +8,7 @@ import {
   products,
   categories,
   cartItemKey,
+  effectiveUnitPrice,
   type Product,
   type Category,
   type Language,
@@ -274,7 +275,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setIsBuyNowOpen(true)
   }
 
-  const cartTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0)
+  // Variant-aware total: each line uses the price of ITS selected variant
+  // (falls back to the base product price for simple products).
+  const cartTotal = cart.reduce(
+    (sum, item) => sum + effectiveUnitPrice(item.product, item.variants) * item.quantity,
+    0,
+  )
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
 
   return (

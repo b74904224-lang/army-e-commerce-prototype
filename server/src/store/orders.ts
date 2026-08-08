@@ -11,7 +11,6 @@ import type { OrderInput } from "../lib/validation.js"
 import { priceOrder, type PricedItem } from "../lib/pricing.js"
 import { Prisma } from "@prisma/client"
 import { tryDb } from "../lib/db.js"
-import { products as fileProducts } from "../data/products.js"
 
 export interface StoredOrder {
   orderNumber: string
@@ -75,16 +74,18 @@ export function generateOrderNumber(): string {
 }
 
 /**
- * Builds a StoredOrder with server-authoritative pricing. Throws PricingError
- * (handled as HTTP 422 by the route) if any item is invalid/out of stock.
+ * Builds a StoredOrder with server-authoritative pricing (async: prices are
+ * resolved against the DB-first catalog, incl. variant prices). Throws
+ * PricingError (handled as HTTP 422 by the route) if any item is invalid/out
+ * of stock.
  *
  * `owner` links the order to an authenticated account when present.
  */
-export function buildOrder(
+export async function buildOrder(
   input: OrderInput,
   owner?: { userId?: string; userEmail?: string },
-): StoredOrder {
-  const priced = priceOrder(input)
+): Promise<StoredOrder> {
+  const priced = await priceOrder(input)
   return {
     orderNumber: generateOrderNumber(),
     status: "received",
@@ -163,17 +164,18 @@ async function mirrorOrderToDb(order: StoredOrder): Promise<void> {
         totalAmount: hasTotal ? order.totals.total : null,
         items: {
           create: order.items.map((item) => {
-            const fileProduct = fileProducts.find((p) => p.id === item.productId)
+            // PRICE SNAPSHOT: `price` stores the unit price resolved at order
+            // time (variant-aware). Later admin price edits never rewrite it.
             const itemHasPrice = item.price > 0
             return {
               productId: item.productId,
-              productSlug: fileProduct?.slug ?? item.productId,
+              productSlug: item.productSlug ?? item.productId,
               productTitle: item.name,
               quantity: item.quantity,
               selectedVariants: (item.variants ?? []) as unknown as Prisma.InputJsonValue,
               priceMode: itemHasPrice ? "FIXED" : "REQUEST",
               price: itemHasPrice ? item.price : null,
-              image: fileProduct?.images?.[0] ?? null,
+              image: item.image ?? null,
             }
           }),
         },

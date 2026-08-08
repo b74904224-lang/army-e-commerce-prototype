@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store-context"
-import { formatPrice, variantSummary } from "@/lib/catalog"
+import { formatPrice, variantSummary, effectiveUnitPrice } from "@/lib/catalog"
 import { isApiConfigured } from "@/lib/api-client"
 import { createOrder, type OrderPayload } from "@/lib/api"
 import { X, Zap, CheckCircle } from "lucide-react"
@@ -95,6 +95,10 @@ export function BuyNowModal() {
       return
     }
 
+    // Variant-aware unit price (informational — the backend re-resolves the
+    // authoritative price from the catalog on its own).
+    const unitPrice = effectiveUnitPrice(selectedProduct, buyNowVariants)
+
     const payload: OrderPayload = {
       type: "quick_order",
       customer: {
@@ -110,7 +114,7 @@ export function BuyNowModal() {
         {
           productId: selectedProduct.id,
           name: selectedProduct.name,
-          price: selectedProduct.price,
+          price: unitPrice,
           quantity: 1,
           ...(buyNowVariants && buyNowVariants.length > 0
             ? {
@@ -126,9 +130,9 @@ export function BuyNowModal() {
         },
       ],
       totals: {
-        subtotal: selectedProduct.price,
+        subtotal: unitPrice,
         shipping: 0,
-        total: selectedProduct.price,
+        total: unitPrice,
       },
       language,
       source: "buy_now_modal",
@@ -228,7 +232,7 @@ export function BuyNowModal() {
                             {variantSummary(buyNowVariants, language)}
                           </p>
                         )}
-                        <p className="text-lg font-bold text-primary">{formatPrice(selectedProduct.price, language)}</p>
+                        <p className="text-lg font-bold text-primary">{formatPrice(effectiveUnitPrice(selectedProduct, buyNowVariants), language)}</p>
                       </div>
                     </div>
                   )}

@@ -51,6 +51,12 @@ export interface Product {
   variants?: ProductVariantGroup[]
   /** Optional per-variant image sets keyed by option id. Mirror of lib/catalog.ts. */
   variantImages?: Record<string, string[]>
+  /**
+   * Optional per-variant prices (option-level and combination-level), keyed by
+   * STABLE ids. See server/src/lib/variantPricing.ts for the shape and the
+   * resolution order (combination > option > base price > price-on-request).
+   */
+  variantPrices?: import("../lib/variantPricing.js").VariantPrices
 }
 
 /* ----------------------- Variant definitions (mirror lib/catalog.ts) ----------------------- */

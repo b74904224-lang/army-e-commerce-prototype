@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store-context"
-import { formatPrice, formatOrderTotal, variantSummary } from "@/lib/catalog"
+import { formatPrice, formatOrderTotal, variantSummary, effectiveUnitPrice } from "@/lib/catalog"
 import { routes } from "@/lib/site-routes"
 import { useRouter } from "next/navigation"
 import { X, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react"
@@ -140,7 +140,7 @@ export function CartDrawer() {
                           </p>
                         )}
                         <p className="text-sm text-muted-foreground">
-                          {formatPrice(item.product.price, language)}
+                          {formatPrice(effectiveUnitPrice(item.product, item.variants), language)}
                         </p>
                         <div className="flex items-center gap-2 mt-2">
                           <button

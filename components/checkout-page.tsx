@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store-context"
 import { isApiConfigured } from "@/lib/api-client"
 import { createOrder, type OrderPayload, type DeliveryService as PayloadService } from "@/lib/api"
 import { routes } from "@/lib/site-routes"
-import { formatPrice, formatOrderTotal, variantSummary } from "@/lib/catalog"
+import { formatPrice, formatOrderTotal, variantSummary, effectiveUnitPrice } from "@/lib/catalog"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
@@ -269,7 +269,9 @@ export function CheckoutPage() {
     items: cart.map((item) => ({
       productId: item.product.id,
       name: item.product.name,
-      price: item.product.price,
+      // Variant-aware unit price (informational — the backend re-resolves the
+      // authoritative price from the catalog on its own).
+      price: effectiveUnitPrice(item.product, item.variants),
       quantity: item.quantity,
       ...(item.variants && item.variants.length > 0
         ? {
@@ -675,11 +677,11 @@ export function CheckoutPage() {
                           </p>
                         )}
                         <p className="text-xs text-muted-foreground mt-1">
-                          {t.qty}: {item.quantity} × {formatPrice(item.product.price, language)}
+                          {t.qty}: {item.quantity} × {formatPrice(effectiveUnitPrice(item.product, item.variants), language)}
                         </p>
                       </div>
                       <span className="text-sm font-semibold text-foreground whitespace-nowrap">
-                        {formatPrice(item.product.price * item.quantity, language)}
+                        {formatPrice(effectiveUnitPrice(item.product, item.variants) * item.quantity, language)}
                       </span>
                     </div>
                   ))}

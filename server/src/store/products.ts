@@ -12,6 +12,7 @@
 import { withDb } from "../lib/db.js"
 import { products as fileProducts, type Product, type ProductVariantGroup } from "../data/products.js"
 import { getCategoryLabelMap } from "./categories.js"
+import { sanitizeVariantPrices, hasVariantPrices } from "../lib/variantPricing.js"
 
 /** Shape of a row in the Prisma `products` table (only the fields we read). */
 interface ProductRow {
@@ -31,6 +32,7 @@ interface ProductRow {
   images: unknown
   variantOptions: unknown
   variantImages: unknown
+  variantPrices: unknown
   specs: unknown
   isActive: boolean
   sortOrder: number
@@ -89,6 +91,7 @@ function dbRowToProduct(
     ? (row.variantOptions as ProductVariantGroup[])
     : undefined
   const variantImages = asVariantImages(row.variantImages)
+  const variantPrices = sanitizeVariantPrices(row.variantPrices)
 
   return {
     id: row.id,
@@ -113,6 +116,7 @@ function dbRowToProduct(
     newSortOrder: typeof row.newSortOrder === "number" ? row.newSortOrder : 0,
     ...(variants && variants.length > 0 ? { variants } : {}),
     ...(Object.keys(variantImages).length > 0 ? { variantImages } : {}),
+    ...(hasVariantPrices(variantPrices) ? { variantPrices } : {}),
   }
 }
 
@@ -138,7 +142,14 @@ export async function getCatalog(): Promise<Product[]> {
   return fileProducts
 }
 
-/** Finds a single product by id, DB first then file fallback. */
+/**
+ * Finds a single product by id OR slug, DB first then file fallback.
+ *
+ * The slug fallback is ADDITIVE: admin-created products have cuid ids while
+ * legacy links and older order payloads may reference the slug. Trying the
+ * slug in the DB (before falling back to the bundled file catalog) makes sure
+ * a DB-managed product is never shadowed by its stale file twin.
+ */
 export async function getProductById(id: string): Promise<Product | undefined> {
   const row = await withDb<ProductRow | null>(
     async (db) => (await db.product.findUnique({ where: { id } })) as unknown as ProductRow | null,
@@ -149,5 +160,14 @@ export async function getProductById(id: string): Promise<Product | undefined> {
     const labelMap = await getCategoryLabelMap()
     return dbRowToProduct(row, labelMap)
   }
-  return fileProducts.find((p) => p.id === id)
+  const bySlug = await withDb<ProductRow | null>(
+    async (db) => (await db.product.findUnique({ where: { slug: id } })) as unknown as ProductRow | null,
+    null,
+    "products.findUniqueBySlug",
+  )
+  if (bySlug) {
+    const labelMap = await getCategoryLabelMap()
+    return dbRowToProduct(bySlug, labelMap)
+  }
+  return fileProducts.find((p) => p.id === id || p.slug === id)
 }

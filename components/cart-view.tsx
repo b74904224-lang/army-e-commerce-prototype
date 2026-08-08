@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion"
 import { useStore } from "@/lib/store-context"
-import { formatPrice, formatOrderTotal, variantSummary } from "@/lib/catalog"
+import { formatPrice, formatOrderTotal, variantSummary, effectiveUnitPrice } from "@/lib/catalog"
 import { routes } from "@/lib/site-routes"
 import Link from "next/link"
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight } from "lucide-react"
@@ -133,7 +133,7 @@ export function CartView() {
                     </p>
                   )}
                   <p className="text-sm text-muted-foreground mt-1">
-                    {formatPrice(item.product.price, language)}
+                    {formatPrice(effectiveUnitPrice(item.product, item.variants), language)}
                   </p>
 
                   <div className="mt-auto flex items-center justify-between pt-3">
@@ -159,7 +159,7 @@ export function CartView() {
 
                     <div className="flex items-center gap-4">
                       <span className="font-bold text-foreground tabular-nums">
-                        {formatPrice(item.product.price * item.quantity, language)}
+                        {formatPrice(effectiveUnitPrice(item.product, item.variants) * item.quantity, language)}
                       </span>
                       <button
                         onClick={() => removeFromCart(item.key)}

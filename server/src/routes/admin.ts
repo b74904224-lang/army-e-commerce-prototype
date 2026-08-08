@@ -18,6 +18,7 @@ import {
   verifyAdminToken,
 } from "../lib/adminAuth.js"
 import { roleHasPermission, permissionsForRole, type Permission } from "../lib/permissions.js"
+import { sanitizeVariantPrices } from "../lib/variantPricing.js"
 import {
   listMedia,
   updateMedia,
@@ -176,6 +177,9 @@ const productCreateSchema = z.object({
   images: z.array(z.string()).max(30).optional(),
   variantOptions: z.array(z.any()).max(30).optional(),
   variantImages: z.record(z.any()).optional(),
+  // Per-variant prices { combination?: {...}, option?: {...} } — sanitized
+  // server-side (see sanitizeVariantPrices), never normalized away.
+  variantPrices: z.record(z.any()).optional(),
   specs: z.record(z.any()).optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
@@ -246,6 +250,7 @@ adminRouter.post("/products", requireAdmin, validateBody(productCreateSchema), a
           images: (body.images ?? []) as Prisma.InputJsonValue,
           variantOptions: (body.variantOptions ?? []) as Prisma.InputJsonValue,
           variantImages: (body.variantImages ?? {}) as Prisma.InputJsonValue,
+          variantPrices: sanitizeVariantPrices(body.variantPrices) as Prisma.InputJsonValue,
           specs: (body.specs ?? {}) as Prisma.InputJsonValue,
           isActive: body.isActive ?? true,
           sortOrder: body.sortOrder ?? 0,
@@ -301,6 +306,10 @@ adminRouter.patch("/products/:id", requireAdmin, validateBody(productUpdateSchem
   if (body.images !== undefined) data.images = body.images as Prisma.InputJsonValue
   if (body.variantOptions !== undefined) data.variantOptions = body.variantOptions as Prisma.InputJsonValue
   if (body.variantImages !== undefined) data.variantImages = body.variantImages as Prisma.InputJsonValue
+  // variantPrices is only touched when the payload explicitly includes it, so
+  // saving a product from an older client can never wipe the stored prices.
+  if (body.variantPrices !== undefined)
+    data.variantPrices = sanitizeVariantPrices(body.variantPrices) as Prisma.InputJsonValue
   if (body.specs !== undefined) data.specs = body.specs as Prisma.InputJsonValue
   if (body.isActive !== undefined) data.isActive = body.isActive
   if (body.sortOrder !== undefined) data.sortOrder = body.sortOrder

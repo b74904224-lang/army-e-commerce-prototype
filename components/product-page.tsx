@@ -11,7 +11,9 @@ import {
   formatPrice,
   makeSelectedVariant,
   resolveVariantImages,
+  resolveVariantPrice,
   type SelectedVariant,
+  type VariantSelectionRef,
 } from "@/lib/catalog"
 import Link from "next/link"
 import { Heart, ShoppingBag, Zap, ChevronRight, Minus, Plus } from "lucide-react"
@@ -100,6 +102,13 @@ export function ProductPage({ product: initialProduct }: ProductPageProps) {
 
   const variantGroups = product.variants ?? []
   const allVariantsChosen = variantGroups.every((g) => selectedOptions[g.id])
+
+  // Variant-aware price: re-resolves INSTANTLY (no reload) as the customer
+  // switches options. Combination price > option price > base price > request.
+  const chosenSelections: VariantSelectionRef[] = variantGroups
+    .filter((g) => selectedOptions[g.id])
+    .map((g) => ({ groupId: g.id, optionId: selectedOptions[g.id] }))
+  const displayPrice = resolveVariantPrice(product, chosenSelections) ?? 0
 
   // Gallery reflects the chosen options: if a selected option has its own photo
   // set (product.variantImages), show it; otherwise fall back to product.images.
@@ -279,7 +288,7 @@ export function ProductPage({ product: initialProduct }: ProductPageProps) {
               </h1>
               <div className="mt-4 flex items-baseline gap-3">
                 <span className="text-2xl sm:text-3xl font-bold text-foreground">
-                  {formatPrice(product.price, language)}
+                  {formatPrice(displayPrice, language)}
                 </span>
                 {product.originalPrice && (
                   <span className="text-lg text-muted-foreground line-through">

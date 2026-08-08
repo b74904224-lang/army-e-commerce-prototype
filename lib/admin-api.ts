@@ -136,6 +136,8 @@ export interface AdminProductDetail extends AdminProduct {
   images: unknown
   variantOptions: unknown
   variantImages: unknown
+  /** Per-variant prices { combination?, option? } keyed by stable ids. */
+  variantPrices: unknown
   specs: unknown
   metaTitleUa: string | null
   metaTitleRu: string | null
@@ -174,6 +176,8 @@ export interface AdminProductInput {
   images?: unknown
   variantOptions?: unknown
   variantImages?: unknown
+  /** Per-variant prices { combination?, option? } keyed by stable ids. */
+  variantPrices?: unknown
   specs?: unknown
   isActive?: boolean
   sortOrder?: number

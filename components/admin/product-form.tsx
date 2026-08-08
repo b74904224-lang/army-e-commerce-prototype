@@ -31,6 +31,12 @@ import { ImageGrid } from "./image-grid"
 import { SpecsEditor, type SpecRow } from "./specs-editor"
 import { VariantOptionsEditor, type VariantGroup } from "./variant-options-editor"
 import { VariantImagesEditor } from "./variant-images-editor"
+import {
+  VariantPricesEditor,
+  variantPricesFromJson,
+  variantPricesToJson,
+  type VariantPricesState,
+} from "./variant-prices-editor"
 import { AdvancedJsonEditor } from "./advanced-json-editor"
 import { SeoFields, type SeoValues, seoToPayload } from "./seo-fields"
 
@@ -190,6 +196,11 @@ export function ProductForm({ product }: ProductFormProps) {
   const [variantImages, setVariantImages] = useState<Record<string, string[]>>(
     toVariantImages(product?.variantImages),
   )
+  // Per-variant prices. Loaded as-is and sent back explicitly on every save, so
+  // saving the product never destroys stored variant prices.
+  const [variantPrices, setVariantPrices] = useState<VariantPricesState>(
+    variantPricesFromJson(product?.variantPrices),
+  )
   const [specRows, setSpecRows] = useState<SpecRow[]>(specsToRows(product?.specs))
 
   const [saving, setSaving] = useState(false)
@@ -294,6 +305,7 @@ export function ProductForm({ product }: ProductFormProps) {
       images,
       variantOptions: groupsToJson(groups),
       variantImages: cleanVariantImages,
+      variantPrices: variantPricesToJson(variantPrices),
       specs: rowsToSpecs(specRows),
       isActive,
       sortOrder: sortOrderNum,
@@ -548,6 +560,26 @@ export function ProductForm({ product }: ProductFormProps) {
             expect="array"
             compute={() => JSON.stringify(groupsToJson(groups), null, 2)}
             onApply={(parsed) => setGroups(toGroups(parsed))}
+          />
+        </CardContent>
+      </Card>
+
+      {/* Variant prices */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Ціни варіантів</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-xs text-muted-foreground">
+            Окремі ціни для варіантів товару (напр. 12 мм і 15 мм із різною ціною). Якщо жоден рядок не
+            заданий — діє звичайна базова ціна вище. Покупець бачить ціну обраного варіанта одразу, без
+            перезавантаження сторінки.
+          </p>
+          <VariantPricesEditor
+            groups={groups}
+            value={variantPrices}
+            onChange={setVariantPrices}
+            currency={currency.trim() || "UAH"}
           />
         </CardContent>
       </Card>

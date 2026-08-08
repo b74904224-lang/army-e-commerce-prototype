@@ -45,6 +45,21 @@ export interface SelectedVariant {
   optionLabelEn: string
 }
 
+/**
+ * Per-variant prices, keyed by STABLE ids only (never localized labels).
+ * Mirrors server/src/lib/variantPricing.ts — keep both in sync.
+ *
+ *   option key      : `${groupId}=${optionId}`             e.g. "thickness=15mm"
+ *   combination key : option keys of ALL selected groups,
+ *                     sorted by groupId, joined with "|"    e.g. "color=black|thickness=15mm"
+ *
+ * Values: number > 0 = fixed price; 0 = explicit "price on request" override.
+ */
+export interface VariantPrices {
+  combination?: Record<string, number>
+  option?: Record<string, number>
+}
+
 export interface Product {
   id: string
   /** URL slug used by /product/[slug]. Stable, human-readable product code. */
@@ -78,6 +93,12 @@ export interface Product {
    * matching photo exists — never map an option to an unrelated photo.
    */
   variantImages?: Record<string, string[]>
+  /**
+   * Optional per-variant prices (combination-level and option-level). When the
+   * customer's selection resolves to a price here, it overrides `price`.
+   * Resolution: combination > option > base `price` > "Ціна за запитом".
+   */
+  variantPrices?: VariantPrices
 }
 
 export interface Category {
@@ -1285,6 +1306,85 @@ export function makeSelectedVariant(
     optionLabelRu: option.labelRu,
     optionLabelEn: option.labelEn,
   }
+}
+
+/* --------------------------- Variant pricing ---------------------------- */
+// Mirrors server/src/lib/variantPricing.ts (the backend re-resolves every
+// order authoritatively; this client copy only drives what the customer sees).
+
+/** One selected variant reference (stable ids only). */
+export interface VariantSelectionRef {
+  groupId: string
+  optionId: string
+}
+
+/** `${groupId}=${optionId}` — the stable single-option price key. */
+export function optionPriceKey(groupId: string, optionId: string): string {
+  return `${groupId}=${optionId}`
+}
+
+/**
+ * Deterministic combination key: option keys sorted by groupId, joined by "|".
+ * Selections in any order produce the same key.
+ */
+export function combinationPriceKey(selections: VariantSelectionRef[]): string {
+  return [...selections]
+    .sort((a, b) => (a.groupId < b.groupId ? -1 : a.groupId > b.groupId ? 1 : 0))
+    .map((s) => optionPriceKey(s.groupId, s.optionId))
+    .join("|")
+}
+
+/**
+ * Resolves the unit price for a product + variant selection.
+ * Returns a number > 0, or null meaning "Ціна за запитом".
+ *
+ * Order: 1) exact combination price  2) unambiguous option price
+ *        3) base product price       4) null (price on request).
+ * Products without variantPrices behave exactly as before.
+ */
+export function resolveVariantPrice(
+  product: Pick<Product, "price" | "variantPrices">,
+  selections: VariantSelectionRef[],
+): number | null {
+  const vp = product.variantPrices
+  const basePrice = product.price > 0 ? product.price : null
+
+  if (vp && selections.length > 0) {
+    const combo = vp.combination ?? {}
+    const comboKey = combinationPriceKey(selections)
+    if (Object.prototype.hasOwnProperty.call(combo, comboKey)) {
+      const value = combo[comboKey]
+      return value > 0 ? value : null // 0 = explicit "price on request"
+    }
+
+    const option = vp.option ?? {}
+    const hits: number[] = []
+    for (const s of selections) {
+      const key = optionPriceKey(s.groupId, s.optionId)
+      if (Object.prototype.hasOwnProperty.call(option, key)) hits.push(option[key])
+    }
+    if (hits.length > 0) {
+      const first = hits[0]
+      if (hits.every((h) => h === first)) return first > 0 ? first : null
+    }
+  }
+
+  return basePrice
+}
+
+/**
+ * Effective unit price for cart/checkout/display: variant-aware, 0 = "Ціна за
+ * запитом". Accepts full SelectedVariant records (only stable ids are used).
+ */
+export function effectiveUnitPrice(
+  product: Pick<Product, "price" | "variantPrices">,
+  variants?: VariantSelectionRef[] | SelectedVariant[],
+): number {
+  const refs: VariantSelectionRef[] = (variants ?? []).map((v) => ({
+    groupId: v.groupId,
+    optionId: v.optionId,
+  }))
+  return resolveVariantPrice(product, refs) ?? 0
 }
 
 /** Compact, language-independent variant summary for order payloads/email. */

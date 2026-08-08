@@ -120,6 +120,12 @@ model Product {
   images         Json      @default("[]")
   variantOptions Json      @default("[]")
   variantImages  Json      @default("{}")
+  // ADDITIVE: per-variant prices, keyed by STABLE ids only (never labels):
+  //   { "combination": { "color=black|thickness=15mm": 600 },
+  //     "option":      { "thickness=15mm": 526.44 } }
+  // Resolution: combination > option > base price/priceMode > price-on-request.
+  // See server/src/lib/variantPricing.ts (single source of truth).
+  variantPrices  Json      @default("{}")
   specs          Json      @default("{}")
   isActive       Boolean   @default(true)
   sortOrder      Int       @default(0)
