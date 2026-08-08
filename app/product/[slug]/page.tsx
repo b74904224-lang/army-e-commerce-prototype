@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { ProductPage } from "@/components/product-page"
-import { products, getProductBySlug } from "@/lib/catalog"
+import { products } from "@/lib/catalog"
+import { resolveServerProduct } from "@/lib/products-server"
 import { canonical, getSiteUrl } from "@/lib/site-routes"
 
 interface ProductRouteProps {
@@ -14,7 +15,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: ProductRouteProps): Promise<Metadata> {
   const { slug } = await params
-  const product = getProductBySlug(slug)
+  const product = await resolveServerProduct(slug)
   if (!product) return {}
 
   const url = canonical(`/product/${product.slug}`)
@@ -36,7 +37,7 @@ export async function generateMetadata({ params }: ProductRouteProps): Promise<M
 
 export default async function ProductRoute({ params }: ProductRouteProps) {
   const { slug } = await params
-  const product = getProductBySlug(slug)
+  const product = await resolveServerProduct(slug)
   if (!product) notFound()
 
   // Product structured data for rich search results.
