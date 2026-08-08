@@ -277,10 +277,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Variant-aware total: each line uses the price of ITS selected variant
   // (falls back to the base product price for simple products).
-  const cartTotal = cart.reduce(
-    (sum, item) => sum + effectiveUnitPrice(item.product, item.variants) * item.quantity,
-    0,
+  // MIXED CARTS: if ANY line is "Ціна за запитом" (unit price 0), the order
+  // total is UNKNOWN — represented as 0, which formatOrderTotal renders as
+  // "уточнюється менеджером". A partial sum of only the known lines is never
+  // shown. The backend enforces the same rule authoritatively.
+  const hasRequestLine = cart.some(
+    (item) => effectiveUnitPrice(item.product, item.variants) <= 0,
   )
+  const cartTotal = hasRequestLine
+    ? 0
+    : cart.reduce(
+        (sum, item) => sum + effectiveUnitPrice(item.product, item.variants) * item.quantity,
+        0,
+      )
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
 
   return (

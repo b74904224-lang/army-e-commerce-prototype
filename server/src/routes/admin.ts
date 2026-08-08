@@ -18,7 +18,11 @@ import {
   verifyAdminToken,
 } from "../lib/adminAuth.js"
 import { roleHasPermission, permissionsForRole, type Permission } from "../lib/permissions.js"
-import { sanitizeVariantPrices } from "../lib/variantPricing.js"
+import {
+  sanitizeVariantPrices,
+  validateVariantPricesAgainstOptions,
+  pruneVariantPrices,
+} from "../lib/variantPricing.js"
 import {
   listMedia,
   updateMedia,
@@ -230,6 +234,16 @@ adminRouter.post("/products", requireAdmin, validateBody(productCreateSchema), a
     return res.status(409).json({ success: false, message: `Слаг "${body.slug}" вже використовується.` })
   }
 
+  // Variant prices are validated against the variant groups of the SAME
+  // payload — arbitrary admin JSON is not trusted.
+  const createVariantPrices = sanitizeVariantPrices(body.variantPrices)
+  {
+    const problems = validateVariantPricesAgainstOptions(createVariantPrices, body.variantOptions ?? [])
+    if (problems.length > 0) {
+      return res.status(400).json({ success: false, message: `Некоректні ціни варіантів: ${problems.join(" ")}` })
+    }
+  }
+
   const result = await tryDb(
     (d) =>
       d.product.create({
@@ -250,7 +264,7 @@ adminRouter.post("/products", requireAdmin, validateBody(productCreateSchema), a
           images: (body.images ?? []) as Prisma.InputJsonValue,
           variantOptions: (body.variantOptions ?? []) as Prisma.InputJsonValue,
           variantImages: (body.variantImages ?? {}) as Prisma.InputJsonValue,
-          variantPrices: sanitizeVariantPrices(body.variantPrices) as Prisma.InputJsonValue,
+          variantPrices: createVariantPrices as Prisma.InputJsonValue,
           specs: (body.specs ?? {}) as Prisma.InputJsonValue,
           isActive: body.isActive ?? true,
           sortOrder: body.sortOrder ?? 0,
@@ -289,6 +303,33 @@ adminRouter.patch("/products/:id", requireAdmin, validateBody(productUpdateSchem
     }
   }
 
+  // Current row — needed to validate/prune variant prices against the
+  // EFFECTIVE variant groups (payload's when provided, stored otherwise).
+  const current = await tryDb(
+    (d) => d.product.findUnique({ where: { id: req.params.id } }),
+    "admin.products.currentForUpdate",
+  )
+  if (!current.ok) return dbUnavailable(res)
+  if (!current.value) return res.status(404).json({ success: false, message: "Product not found." })
+  const effectiveVariantOptions =
+    body.variantOptions !== undefined ? body.variantOptions : (current.value.variantOptions as unknown)
+
+  let patchVariantPrices: ReturnType<typeof sanitizeVariantPrices> | undefined
+  if (body.variantPrices !== undefined) {
+    patchVariantPrices = sanitizeVariantPrices(body.variantPrices)
+    const problems = validateVariantPricesAgainstOptions(patchVariantPrices, effectiveVariantOptions ?? [])
+    if (problems.length > 0) {
+      return res.status(400).json({ success: false, message: `Некоректні ціни варіантів: ${problems.join(" ")}` })
+    }
+  } else if (body.variantOptions !== undefined) {
+    // Variant groups changed without a prices payload (e.g. an older client):
+    // keep matching stored prices, DROP stale keys of removed variants.
+    patchVariantPrices = pruneVariantPrices(
+      sanitizeVariantPrices(current.value.variantPrices as unknown),
+      body.variantOptions,
+    )
+  }
+
   const data: Prisma.ProductUpdateInput = {}
   if (body.slug !== undefined) data.slug = body.slug
   if (body.titleUa !== undefined) data.titleUa = body.titleUa
@@ -306,10 +347,11 @@ adminRouter.patch("/products/:id", requireAdmin, validateBody(productUpdateSchem
   if (body.images !== undefined) data.images = body.images as Prisma.InputJsonValue
   if (body.variantOptions !== undefined) data.variantOptions = body.variantOptions as Prisma.InputJsonValue
   if (body.variantImages !== undefined) data.variantImages = body.variantImages as Prisma.InputJsonValue
-  // variantPrices is only touched when the payload explicitly includes it, so
-  // saving a product from an older client can never wipe the stored prices.
-  if (body.variantPrices !== undefined)
-    data.variantPrices = sanitizeVariantPrices(body.variantPrices) as Prisma.InputJsonValue
+  // variantPrices: written when explicitly provided (validated above), or
+  // auto-pruned of stale keys when variantOptions change without it. A payload
+  // touching neither field never modifies the stored prices.
+  if (patchVariantPrices !== undefined)
+    data.variantPrices = patchVariantPrices as Prisma.InputJsonValue
   if (body.specs !== undefined) data.specs = body.specs as Prisma.InputJsonValue
   if (body.isActive !== undefined) data.isActive = body.isActive
   if (body.sortOrder !== undefined) data.sortOrder = body.sortOrder

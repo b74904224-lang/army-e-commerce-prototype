@@ -31,12 +31,13 @@ import { ImageGrid } from "./image-grid"
 import { SpecsEditor, type SpecRow } from "./specs-editor"
 import { VariantOptionsEditor, type VariantGroup } from "./variant-options-editor"
 import { VariantImagesEditor } from "./variant-images-editor"
+import { VariantPricesEditor } from "./variant-prices-editor"
 import {
-  VariantPricesEditor,
   variantPricesFromJson,
   variantPricesToJson,
-  type VariantPricesState,
-} from "./variant-prices-editor"
+  validateVariantPriceRows,
+  type VariantPricesFormState,
+} from "@/lib/variant-prices-model"
 import { AdvancedJsonEditor } from "./advanced-json-editor"
 import { SeoFields, type SeoValues, seoToPayload } from "./seo-fields"
 
@@ -196,11 +197,13 @@ export function ProductForm({ product }: ProductFormProps) {
   const [variantImages, setVariantImages] = useState<Record<string, string[]>>(
     toVariantImages(product?.variantImages),
   )
-  // Per-variant prices. Loaded as-is and sent back explicitly on every save, so
-  // saving the product never destroys stored variant prices.
-  const [variantPrices, setVariantPrices] = useState<VariantPricesState>(
+  // Per-variant prices. The row MODE is explicit editor state (never derived
+  // from the value), sent back explicitly on every save; stale keys of removed
+  // variants are dropped by variantPricesToJson at save time.
+  const [variantPrices, setVariantPrices] = useState<VariantPricesFormState>(
     variantPricesFromJson(product?.variantPrices),
   )
+  const [invalidPriceKeys, setInvalidPriceKeys] = useState<Set<string>>(new Set())
   const [specRows, setSpecRows] = useState<SpecRow[]>(specsToRows(product?.specs))
 
   const [saving, setSaving] = useState(false)
@@ -281,6 +284,18 @@ export function ProductForm({ product }: ProductFormProps) {
       priceValue = parsed
     }
 
+    // Variant price rows in "Фіксована ціна" mode must carry a price > 0 —
+    // otherwise saving is blocked (0 is reserved for explicit "За запитом").
+    const priceRowErrors = validateVariantPriceRows(variantPrices, groups)
+    if (priceRowErrors.length > 0) {
+      setInvalidPriceKeys(new Set(priceRowErrors.map((e) => `${e.section}:${e.key}`)))
+      setError(
+        'У блоці "Ціни варіантів" є рядки в режимі "Фіксована ціна" без коректної ціни (> 0). Вкажіть ціну або змініть режим рядка.',
+      )
+      return
+    }
+    setInvalidPriceKeys(new Set())
+
     // Only keep variant images whose option id still exists among the groups.
     const validOptionIds = new Set(groups.flatMap((g) => g.options.map((o) => o.id.trim())).filter(Boolean))
     const cleanVariantImages: Record<string, string[]> = {}
@@ -305,7 +320,7 @@ export function ProductForm({ product }: ProductFormProps) {
       images,
       variantOptions: groupsToJson(groups),
       variantImages: cleanVariantImages,
-      variantPrices: variantPricesToJson(variantPrices),
+      variantPrices: variantPricesToJson(variantPrices, groups),
       specs: rowsToSpecs(specRows),
       isActive,
       sortOrder: sortOrderNum,
@@ -580,6 +595,7 @@ export function ProductForm({ product }: ProductFormProps) {
             value={variantPrices}
             onChange={setVariantPrices}
             currency={currency.trim() || "UAH"}
+            invalidKeys={invalidPriceKeys}
           />
         </CardContent>
       </Card>

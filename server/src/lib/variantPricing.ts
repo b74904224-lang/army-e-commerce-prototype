@@ -93,6 +93,145 @@ export function hasVariantPrices(value: VariantPrices | undefined | null): boole
   )
 }
 
+/** Minimal variant-group shape parsed out of a variantOptions JSON value. */
+export interface VariantGroupDef {
+  id: string
+  optionIds: string[]
+}
+
+/** Extracts stable group/option ids from a variantOptions JSON value. */
+export function parseVariantGroupDefs(variantOptions: unknown): VariantGroupDef[] {
+  if (!Array.isArray(variantOptions)) return []
+  const defs: VariantGroupDef[] = []
+  for (const raw of variantOptions) {
+    if (!raw || typeof raw !== "object") continue
+    const g = raw as Record<string, unknown>
+    const id = typeof g.id === "string" ? g.id.trim() : ""
+    if (!id) continue
+    const optionIds = Array.isArray(g.options)
+      ? (g.options as unknown[])
+          .map((o) =>
+            o && typeof o === "object" && typeof (o as Record<string, unknown>).id === "string"
+              ? ((o as Record<string, unknown>).id as string).trim()
+              : "",
+          )
+          .filter((v) => v.length > 0)
+      : []
+    if (optionIds.length > 0) defs.push({ id, optionIds })
+  }
+  return defs
+}
+
+/**
+ * Validates a (sanitized) VariantPrices object against the product's variant
+ * groups. Admin JSON is NOT trusted: every key must reference existing stable
+ * ids, and combination keys must cover EVERY group exactly once in canonical
+ * (groupId-sorted) order. Returns a list of human-readable problems; an empty
+ * list means the object is valid.
+ */
+export function validateVariantPricesAgainstOptions(
+  vp: VariantPrices,
+  variantOptions: unknown,
+): string[] {
+  const problems: string[] = []
+  const defs = parseVariantGroupDefs(variantOptions)
+  const hasEntries = hasVariantPrices(vp)
+  if (!hasEntries) return problems
+  if (defs.length === 0) {
+    problems.push("variantPrices задано, але товар не має жодної групи варіантів.")
+    return problems
+  }
+  const groupById = new Map(defs.map((d) => [d.id, new Set(d.optionIds)]))
+
+  for (const key of Object.keys(vp.option ?? {})) {
+    const eq = key.indexOf("=")
+    const groupId = eq > 0 ? key.slice(0, eq) : ""
+    const optionId = eq > 0 ? key.slice(eq + 1) : ""
+    const options = groupById.get(groupId)
+    if (!groupId || !optionId || !options) {
+      problems.push(`option-ключ "${key}" посилається на невідому групу.`)
+    } else if (!options.has(optionId)) {
+      problems.push(`option-ключ "${key}" посилається на невідому опцію групи "${groupId}".`)
+    }
+  }
+
+  for (const key of Object.keys(vp.combination ?? {})) {
+    const parts = key.split("|")
+    const seen = new Set<string>()
+    let bad = false
+    const parsed: { groupId: string; optionId: string }[] = []
+    for (const part of parts) {
+      const eq = part.indexOf("=")
+      const groupId = eq > 0 ? part.slice(0, eq) : ""
+      const optionId = eq > 0 ? part.slice(eq + 1) : ""
+      const options = groupById.get(groupId)
+      if (!groupId || !optionId || !options || !options.has(optionId)) {
+        problems.push(`combination-ключ "${key}" містить невідомий варіант "${part}".`)
+        bad = true
+        break
+      }
+      if (seen.has(groupId)) {
+        problems.push(`combination-ключ "${key}" дублює групу "${groupId}".`)
+        bad = true
+        break
+      }
+      seen.add(groupId)
+      parsed.push({ groupId, optionId })
+    }
+    if (bad) continue
+    if (seen.size !== defs.length) {
+      problems.push(
+        `combination-ключ "${key}" має містити рівно по одній опції з КОЖНОЇ групи (${defs
+          .map((d) => d.id)
+          .join(", ")}).`,
+      )
+      continue
+    }
+    const canonical = combinationPriceKey(parsed)
+    if (canonical !== key) {
+      problems.push(`combination-ключ "${key}" не в канонічному порядку (очікується "${canonical}").`)
+    }
+  }
+
+  return problems
+}
+
+/**
+ * Drops entries whose keys no longer match the given variantOptions (stale
+ * keys of removed/renamed variants). Used when variantOptions change without
+ * an accompanying variantPrices payload.
+ */
+export function pruneVariantPrices(vp: VariantPrices, variantOptions: unknown): VariantPrices {
+  const defs = parseVariantGroupDefs(variantOptions)
+  const groupById = new Map(defs.map((d) => [d.id, new Set(d.optionIds)]))
+  const keyValid = (pair: string): boolean => {
+    const eq = pair.indexOf("=")
+    if (eq <= 0) return false
+    const options = groupById.get(pair.slice(0, eq))
+    return Boolean(options && options.has(pair.slice(eq + 1)))
+  }
+  const out: VariantPrices = {}
+  const option: Record<string, number> = {}
+  for (const [k, v] of Object.entries(vp.option ?? {})) {
+    if (keyValid(k)) option[k] = v
+  }
+  const combination: Record<string, number> = {}
+  for (const [k, v] of Object.entries(vp.combination ?? {})) {
+    const parts = k.split("|")
+    const groups = new Set(parts.map((p) => p.slice(0, Math.max(0, p.indexOf("=")))))
+    if (
+      parts.every(keyValid) &&
+      groups.size === parts.length &&
+      groups.size === defs.length
+    ) {
+      combination[k] = v
+    }
+  }
+  if (Object.keys(option).length > 0) out.option = option
+  if (Object.keys(combination).length > 0) out.combination = combination
+  return out
+}
+
 export interface ResolveInput {
   /** Base price: number > 0 means a fixed base price; 0/undefined = request. */
   price?: number | null

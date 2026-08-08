@@ -18,7 +18,8 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:studio": "prisma studio",
     "repair:product-media": "tsx scripts/repair-product-media.ts",
-    "test:repair": "tsx scripts/repair-product-media.test.ts"
+    "test:repair": "tsx scripts/repair-product-media.test.ts",
+    "test:variant-prices": "tsx scripts/variant-prices.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

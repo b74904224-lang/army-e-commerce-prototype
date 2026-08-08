@@ -243,7 +243,9 @@ export function CheckoutPage() {
   }
 
   const shippingCost = deliveryType === "home" ? 80 : 0
-  const total = cartTotal + shippingCost
+  // cartTotal === 0 means the subtotal is UNKNOWN (some line is "Ціна за
+  // запитом") — the grand total must stay unknown too, never "0 + shipping".
+  const total = cartTotal > 0 ? cartTotal + shippingCost : 0
 
   // Build the unified order payload sent to the OVHcloud backend (POST /api/orders).
   const buildOrderPayload = (): OrderPayload => ({

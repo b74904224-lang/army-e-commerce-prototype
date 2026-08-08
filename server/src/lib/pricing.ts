@@ -58,9 +58,13 @@ export interface PricedOrder {
 
 /**
  * Validates the requested variant selections against the product's variant
- * groups. Returns server-authoritative selections (labels re-read from the
- * catalog) or `null` when any selected groupId/optionId does not exist on the
- * product — such an item is rejected (the client sent tampered/stale data).
+ * groups. STRICT for products WITH groups — the request must contain:
+ *   * exactly ONE selection for EVERY group (none skipped),
+ *   * no duplicated groupId,
+ *   * no unknown groupId,
+ *   * an optionId that belongs to its group.
+ * Anything else returns `null` and the item is rejected (HTTP 422) — frontend
+ * validation is NOT trusted.
  *
  * Products WITHOUT variant groups keep the legacy tolerant behavior: any
  * incoming selections are preserved verbatim as informational labels.
@@ -80,13 +84,20 @@ function validateSelections(
     return { variants, refs: [] }
   }
 
+  const incoming = requested ?? []
+  // Every group must be selected exactly once — no more, no less.
+  if (incoming.length !== groups.length) return null
+
+  const seenGroups = new Set<string>()
   const variants: PricedItemVariant[] = []
   const refs: VariantSelectionRef[] = []
-  for (const v of requested ?? []) {
+  for (const v of incoming) {
+    if (seenGroups.has(v.groupId)) return null // duplicated group
     const group = groups.find((g) => g.id === v.groupId)
-    if (!group) return null
+    if (!group) return null // unknown group
     const option = group.options.find((o) => o.id === v.optionId)
-    if (!option) return null
+    if (!option) return null // option not in this group
+    seenGroups.add(group.id)
     variants.push({
       groupId: group.id,
       groupLabel: group.labelUa,
@@ -95,20 +106,33 @@ function validateSelections(
     })
     refs.push({ groupId: group.id, optionId: option.id })
   }
+  // seenGroups.size === incoming.length === groups.length and every group id
+  // matched an existing group => every group is covered exactly once.
   return { variants, refs }
 }
 
+/** Injectable product lookup — production uses the DB-first repository. */
+export type ProductLookup = (id: string) => Promise<Product | undefined>
+
 /**
  * Recomputes an order's pricing from the authoritative catalog (DB-first).
- * Throws PricingError (→ HTTP 422) when any item is unknown, out of stock or
- * references variant ids the product does not have.
+ * Throws PricingError (→ HTTP 422) when any item is unknown, out of stock,
+ * skips/duplicates a variant group or references unknown variant ids.
  */
 export async function priceOrder(order: OrderInput): Promise<PricedOrder> {
+  return priceOrderWith(order, getProductById)
+}
+
+/** Same as priceOrder with an injectable catalog (unit-testable, no DB). */
+export async function priceOrderWith(
+  order: OrderInput,
+  lookup: ProductLookup,
+): Promise<PricedOrder> {
   const invalidItems: string[] = []
   const items: PricedItem[] = []
 
   for (const requested of order.items) {
-    const product = await getProductById(requested.productId)
+    const product = await lookup(requested.productId)
     if (!product || !product.inStock) {
       invalidItems.push(requested.productId)
       continue
@@ -130,11 +154,12 @@ export async function priceOrder(order: OrderInput): Promise<PricedOrder> {
       ) ?? 0
     const lineTotal = unitPrice * quantity
 
+    // Human-readable summary is built from SERVER-authoritative labels whenever
+    // the product has validated variants — the client string cannot spoof it.
     const variant =
-      requested.variant ||
-      (validated.variants.length > 0
+      validated.variants.length > 0
         ? validated.variants.map((v) => `${v.groupLabel}: ${v.optionLabel}`).join(", ")
-        : undefined)
+        : requested.variant || undefined
 
     items.push({
       productId: product.id,
@@ -156,11 +181,18 @@ export async function priceOrder(order: OrderInput): Promise<PricedOrder> {
     )
   }
 
-  const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0)
   // Quick orders have no delivery selection yet; charge no shipping up front.
   const shipping =
     order.type === "checkout" && order.delivery.type === "home" ? HOME_DELIVERY_FEE : 0
-  const total = subtotal + shipping
+
+  // MIXED FIXED + REQUEST: as soon as ANY line is "Ціна за запитом" (price 0),
+  // the order-level subtotal/total are UNKNOWN — never a partial sum of only
+  // the known lines. 0 is the storewide "to be confirmed by manager" marker
+  // (formatOrderTotal / Order.totalMode=REQUEST both key off it). Per-item
+  // snapshots keep their own FIXED price / REQUEST state independently.
+  const hasRequestItem = items.some((i) => i.price <= 0)
+  const subtotal = hasRequestItem ? 0 : items.reduce((sum, i) => sum + i.lineTotal, 0)
+  const total = hasRequestItem ? 0 : subtotal + shipping
 
   return { items, subtotal, shipping, total }
 }
